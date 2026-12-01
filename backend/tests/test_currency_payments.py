@@ -1,14 +1,15 @@
+from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 import sys
 from pathlib import Path
 
 import httpx
-from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from conftest import authenticated_client
 from main import create_app
 from models import Payment
 from rates import fetch_rate
@@ -17,14 +18,16 @@ from rates import fetch_rate
 TODAY = date(2026, 11, 12)
 
 
+@contextmanager
 def make_client(database_file, rate_fetcher, current_date=TODAY):
-    return TestClient(
+    with authenticated_client(
         create_app(
             database_file,
             today=lambda: current_date,
             rate_fetcher=rate_fetcher,
         )
-    )
+    ) as client:
+        yield client
 
 
 def currency_payload(currency, *, billing_period="monthly", auto_pay=False):

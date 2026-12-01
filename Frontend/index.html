@@ -434,7 +434,14 @@
             oninput="syncGlobalSearch(this.value)"
             class="pl-9 pr-4 py-2 bg-white/80 border border-obsidian/15 rounded-full text-xs text-obsidian placeholder-stone focus:outline-none focus:border-gold w-52 lg:w-64 transition-all"
           />
-        </div>
+            </div>
+        <button
+          type="button"
+          onclick="handleLogout()"
+          class="btn-sweep-light px-4 py-2 rounded-full font-mono text-[10px] uppercase tracking-wider"
+        >
+          Sign out
+        </button>
       </div>
 
     </div>
@@ -1597,13 +1604,20 @@
     // =========================================================================
     // 3. API CLIENT (Always calls /api/..., never 127.0.0.1:8000 directly)
     // =========================================================================
+    const ACCESS_TOKEN_KEY = 'payall-access-token';
     const ApiService = {
       async request(path, options = {}) {
         let response;
         try {
           response = await fetch(`/api${path}`, {
-            headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-            ...options
+            ...options,
+            headers: {
+              'Content-Type': 'application/json',
+              ...(sessionStorage.getItem(ACCESS_TOKEN_KEY)
+                ? { Authorization: `Bearer ${sessionStorage.getItem(ACCESS_TOKEN_KEY)}` }
+                : {}),
+              ...(options.headers || {})
+            }
           });
         } catch (_) {
           const err = new Error('Cannot reach Payall. Please check that the app is running.');
@@ -1619,6 +1633,10 @@
         const data = await response.json().catch(() => null);
 
         if (!response.ok) {
+          if (response.status === 401) {
+            sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+            window.location.replace('/login');
+          }
           const msg = (data && data.message) || `Something went wrong (HTTP ${response.status}). Please try again.`;
           const err = new Error(msg);
           err.field = data ? data.field : null;
@@ -1693,6 +1711,10 @@
         return this.request('/history');
       },
 
+            logout() {
+        return this.request('/logout', { method: 'POST' });
+      },
+
       getSettings() {
         return this.request('/settings');
       },
@@ -1704,6 +1726,25 @@
         });
       }
     };
+
+        async function handleLogout() {
+      const token = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+      if (!token) {
+        window.location.replace('/login');
+        return;
+      }
+
+      try {
+        await ApiService.logout();
+      } catch (error) {
+        // Clear the local token even if the backend is unavailable. This prevents
+        // a stale token from keeping the user on a protected screen.
+        console.warn('Logout request failed:', error);
+      } finally {
+        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+        window.location.replace('/login');
+      }
+    }
 
     // =========================================================================
     // 4. DASHBOARD RENDERING (Displays API response directly, zero JS math)

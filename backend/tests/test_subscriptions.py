@@ -1,24 +1,27 @@
+from contextlib import contextmanager
 from datetime import date
 from datetime import datetime, timezone
 from decimal import Decimal
 import sys
 from pathlib import Path
 
-from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from conftest import authenticated_client
 from database import initialise, make_engine
 from main import create_app
 from models import ExchangeRate, Subscription, SubscriptionUpdate, UserSubscription
 from service import edit_subscription, list_subscriptions, next_charge_date
 
 
+@contextmanager
 def client_for(tmp_path, *, today=date(2026, 11, 5), rate_fetcher=None):
-    return TestClient(
+    with authenticated_client(
         create_app(tmp_path / "payall.sqlite", today=lambda: today, rate_fetcher=rate_fetcher)
-    )
+    ) as client:
+        yield client
 
 
 def valid_payload(**overrides):
@@ -92,7 +95,7 @@ def test_failed_fetch_uses_older_stored_rate(tmp_path):
     def failing_fetcher(_currency, _on_date):
         raise RuntimeError("offline")
 
-    with TestClient(
+    with authenticated_client(
         create_app(database_file, today=lambda: date(2026, 11, 12), rate_fetcher=failing_fetcher)
     ) as client:
         response = client.post(

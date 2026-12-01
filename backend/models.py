@@ -17,9 +17,25 @@ class User(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str
     email: str = Field(unique=True)
+    username: str = Field(unique=True, index=True)
+    password_hash: str
+    role: str = "admin"
     currency: str = "CHF"
     reminder_days: int = 7
     created_at: datetime
+
+
+class AuthToken(SQLModel, table=True):
+    """A hashed, revocable session token. Raw tokens are never persisted."""
+
+    __tablename__ = "auth_token"
+    __table_args__ = ({"sqlite_autoincrement": True},)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    token_hash: str = Field(unique=True, index=True)
+    expires_at: datetime
+    revoked_at: datetime | None = None
 
 
 class UserSubscription(SQLModel, table=True):
@@ -195,6 +211,27 @@ class Error(BaseModel):
     error: str
     field: str
     message: str
+
+
+class LoginInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AuthenticatedUser(BaseModel):
+    id: int
+    name: str
+    username: str
+    role: Literal["admin"]
+
+
+class LoginOutput(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: AuthenticatedUser
 
 
 class SubscriptionList(BaseModel):

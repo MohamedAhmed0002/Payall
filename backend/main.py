@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlmodel import Session
@@ -13,7 +13,10 @@ from database import initialise, make_engine
 from models import (
     Category,
     CatalogItem,
+    AuthenticatedUser,
     Error,
+    LoginInput,
+    LoginOutput,
     SubscriptionInput,
     SubscriptionList,
     SubscriptionOutput,
@@ -23,6 +26,14 @@ from models import (
     NotificationOutput,
     SettingsOutput,
     SettingsUpdate,
+    User,
+)
+from auth import (
+    AuthenticationError,
+    AuthorizationError,
+    login,
+    logout,
+    user_from_authorization,
 )
 from service import (
     create_subscription,
@@ -74,6 +85,17 @@ def create_app(
 
     DatabaseSession = Annotated[Session, Depends(get_session)]
 
+    def get_current_admin_user(
+        session: DatabaseSession,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> User:
+        user = user_from_authorization(session, authorization)
+        if user.role != "admin":
+            raise AuthorizationError()
+        return user
+
+    AdminUser = Annotated[User, Depends(get_current_admin_user)]
+
     @app.exception_handler(PayallError)
     async def payall_error_handler(_request: Request, error: PayallError):
         return JSONResponse(
@@ -82,6 +104,29 @@ def create_app(
                 "error": error.code,
                 "field": error.field,
                 "message": PAYALL_ERROR_MESSAGES[error.code],
+            },
+        )
+
+    @app.exception_handler(AuthenticationError)
+    async def authentication_error_handler(_request: Request, _error: AuthenticationError):
+        return JSONResponse(
+            status_code=401,
+            content={
+                "error": "authentication_required",
+                "field": "authorization",
+                "message": PAYALL_ERROR_MESSAGES["authentication_required"],
+            },
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(AuthorizationError)
+    async def authorization_error_handler(_request: Request, _error: AuthorizationError):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": "admin_required",
+                "field": "role",
+                "message": PAYALL_ERROR_MESSAGES["admin_required"],
             },
         )
 
@@ -98,6 +143,59 @@ def create_app(
                 "message": detail.get("msg", "Invalid input"),
             },
         )
+
+    @app.post(
+        "/login",
+        response_model=LoginOutput,
+        tags=["Authentication"],
+        operation_id="login",
+        summary="Log in with a username and password",
+        responses={
+            401: {"model": Error, "description": "Invalid credentials"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def post_login(payload: LoginInput, session: DatabaseSession):
+        try:
+            access_token, user, expires_in = login(session, payload.username, payload.password)
+        except AuthenticationError:
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": "invalid_credentials",
+                    "field": "username",
+                    "message": PAYALL_ERROR_MESSAGES["invalid_credentials"],
+                },
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return LoginOutput(
+            access_token=access_token,
+            expires_in=expires_in,
+            user=AuthenticatedUser(
+                id=user.id,
+                name=user.name,
+                username=user.username,
+                role=user.role,
+            ),
+        )
+
+    @app.post(
+        "/logout",
+        status_code=204,
+        tags=["Authentication"],
+        operation_id="logout",
+        summary="Log out and revoke the current bearer token",
+        responses={
+            401: {"model": Error, "description": "Authentication required"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def post_logout(
+        session: DatabaseSession,
+        authorization: Annotated[str | None, Header()] = None,
+        _current_user: AdminUser = None,
+    ):
+        logout(session, authorization)
 
     @app.get(
         "/subscriptions",
@@ -122,8 +220,17 @@ def create_app(
             default="asc",
             description="Sort direction: asc or desc.",
         ),
+        current_user: AdminUser = None,
     ):
-        return list_subscriptions(session, today(), search, sort, order, rate_fetcher or fetch_rate)
+        return list_subscriptions(
+            session,
+            today(),
+            search,
+            sort,
+            order,
+            rate_fetcher or fetch_rate,
+            current_user.id,
+        )
 
     @app.get(
         "/subscriptions/{subscription_id}",
@@ -136,8 +243,10 @@ def create_app(
             422: {"model": Error, "description": "Invalid input"},
         },
     )
-    def get_subscription(subscription_id: int, session: DatabaseSession):
-        return read_subscription(session, subscription_id, today())
+    def get_subscription(
+        subscription_id: int, session: DatabaseSession, current_user: AdminUser = None
+    ):
+        return read_subscription(session, subscription_id, today(), current_user.id)
 
     @app.get(
         "/categories",
@@ -145,8 +254,9 @@ def create_app(
         tags=["Categories"],
         operation_id="listCategories",
         summary="List categories",
+        responses={422: {"model": Error, "description": "Invalid input"}},
     )
-    def get_categories(session: DatabaseSession):
+    def get_categories(session: DatabaseSession, _current_user: AdminUser = None):
         return list_categories(session)
 
     @app.get(
@@ -155,8 +265,9 @@ def create_app(
         tags=["Catalog"],
         operation_id="listCatalog",
         summary="List catalog services",
+        responses={422: {"model": Error, "description": "Invalid input"}},
     )
-    def get_catalog(session: DatabaseSession):
+    def get_catalog(session: DatabaseSession, _current_user: AdminUser = None):
         return list_catalog(session)
 
     @app.get(
@@ -165,9 +276,10 @@ def create_app(
         tags=["Settings"],
         operation_id="readSettings",
         summary="Read settings",
+        responses={422: {"model": Error, "description": "Invalid input"}},
     )
-    def get_settings(session: DatabaseSession):
-        return read_settings(session)
+    def get_settings(session: DatabaseSession, current_user: AdminUser = None):
+        return read_settings(session, current_user.id)
 
     @app.patch(
         "/settings",
@@ -177,8 +289,10 @@ def create_app(
         summary="Update settings",
         responses={422: {"model": Error, "description": "Invalid input"}},
     )
-    def patch_settings(payload: SettingsUpdate, session: DatabaseSession):
-        return update_settings(session, payload)
+    def patch_settings(
+        payload: SettingsUpdate, session: DatabaseSession, current_user: AdminUser = None
+    ):
+        return update_settings(session, payload, current_user.id)
 
     @app.get(
         "/notifications",
@@ -186,9 +300,10 @@ def create_app(
         tags=["Notifications"],
         operation_id="listNotifications",
         summary="List notifications",
+        responses={422: {"model": Error, "description": "Invalid input"}},
     )
-    def get_notifications(session: DatabaseSession):
-        return list_notifications(session, today())
+    def get_notifications(session: DatabaseSession, current_user: AdminUser = None):
+        return list_notifications(session, today(), current_user.id)
 
     @app.post(
         "/notifications/{subscription_id}/dismiss",
@@ -202,8 +317,10 @@ def create_app(
             422: {"model": Error, "description": "Invalid input"},
         },
     )
-    def post_dismiss_notification(subscription_id: int, session: DatabaseSession):
-        return dismiss_notification(session, subscription_id, today())
+    def post_dismiss_notification(
+        subscription_id: int, session: DatabaseSession, current_user: AdminUser = None
+    ):
+        return dismiss_notification(session, subscription_id, today(), current_user.id)
 
     @app.get(
         "/history",
@@ -213,8 +330,10 @@ def create_app(
         summary="List payment history",
         responses={422: {"model": Error, "description": "Invalid input"}},
     )
-    def get_history(session: DatabaseSession, type: str | None = None):
-        return list_history(session, type, today())
+    def get_history(
+        session: DatabaseSession, type: str | None = None, current_user: AdminUser = None
+    ):
+        return list_history(session, type, today(), current_user.id)
 
     @app.post(
         "/subscriptions",
@@ -236,9 +355,12 @@ def create_app(
         },
     )
     def post_subscription(
-        payload: SubscriptionInput, response: Response, session: DatabaseSession
+        payload: SubscriptionInput,
+        response: Response,
+        session: DatabaseSession,
+        current_user: AdminUser = None,
     ):
-        result = create_subscription(session, payload, today())
+        result = create_subscription(session, payload, today(), current_user.id)
         response.headers["Location"] = f"/subscriptions/{result.id}"
         return result
 
@@ -258,8 +380,9 @@ def create_app(
         subscription_id: int,
         payload: SubscriptionUpdate,
         session: DatabaseSession,
+        current_user: AdminUser = None,
     ):
-        return edit_subscription(session, subscription_id, payload, today())
+        return edit_subscription(session, subscription_id, payload, today(), current_user.id)
 
     @app.post(
         "/subscriptions/{subscription_id}/payments",
@@ -274,8 +397,10 @@ def create_app(
             422: {"model": Error, "description": "Invalid input"},
         },
     )
-    def post_payment(subscription_id: int, session: DatabaseSession):
-        return mark_subscription_paid(session, subscription_id, today())
+    def post_payment(
+        subscription_id: int, session: DatabaseSession, current_user: AdminUser = None
+    ):
+        return mark_subscription_paid(session, subscription_id, today(), current_user.id)
 
     @app.post(
         "/subscriptions/{subscription_id}/cancel",
@@ -289,8 +414,10 @@ def create_app(
             422: {"model": Error, "description": "Invalid input"},
         },
     )
-    def post_cancel(subscription_id: int, session: DatabaseSession):
-        return cancel_subscription(session, subscription_id, today())
+    def post_cancel(
+        subscription_id: int, session: DatabaseSession, current_user: AdminUser = None
+    ):
+        return cancel_subscription(session, subscription_id, today(), current_user.id)
 
     @app.delete(
         "/subscriptions/{subscription_id}",
@@ -303,8 +430,10 @@ def create_app(
             422: {"model": Error, "description": "Invalid input"},
         },
     )
-    def remove_subscription(subscription_id: int, session: DatabaseSession):
-        delete_subscription(session, subscription_id, today())
+    def remove_subscription(
+        subscription_id: int, session: DatabaseSession, current_user: AdminUser = None
+    ):
+        delete_subscription(session, subscription_id, today(), current_user.id)
 
     return app
 

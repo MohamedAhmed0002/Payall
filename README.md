@@ -1,7 +1,7 @@
 # PayAll
 
-**Current stage:** Milestone 3 – integration. The dashboard and the add-subscription
-workflow are connected to the API. Login comes after the security lecture.
+**Current stage:** Milestone 3 – integration. The dashboard, add-subscription workflow,
+and sign-in are connected to the API. Protected API routes require a bearer token.
 
 **Getting started:** See the [backend setup guide](backend/README.md).
 
@@ -29,6 +29,17 @@ not needed. In the terminal run `python start_all.py` from /workspaces/Payall. W
 you see `Application startup complete`, open port 3000 in the Ports tab (globe icon).
 Port 8000 + `/docs` opens Swagger. The message that no browser could be opened is
 normal in Codespaces.
+Open the frontend at `/login`. The four local demo accounts are all administrators:
+
+| Team member | Username | Password |
+|---|---|---|
+| Mohamed | `mohamed` | `PayallDemo!2026` |
+| Elpidio | `elpidio` | `PayallDemo!2026` |
+| Polina | `polina` | `PayallDemo!2026` |
+| Hoi | `hoi` | `PayallDemo!2026` |
+
+These credentials are for the local/demo environment only. They are defined in
+`backend/seed.json` and created automatically when the database is initialized.
 If you reuse an older codespace: run `git pull`, then delete
 `backend/data/payall.sqlite` before starting, otherwise the old database does not
 match the current tables (error `no such column`).
@@ -38,7 +49,7 @@ It contains fictional user Lena Müller, Netflix, SBB Halbtax, Spotify and a cat
 of about 58 Swiss services. To reset it, stop the app, delete `payall.sqlite`, and
 start again.
 
-Run the tests with `cd backend && pytest` (67 tests).
+Run the tests with `cd backend && pytest` (72 tests).
 
 ## Project overview
 
@@ -49,7 +60,7 @@ Payall is a web app to track spending, manage budgets and monitor subscriptions.
 | Member | Initial responsibility | Next action | Integration work |
 |---|---|---|---|
 | Mohamed | Coordination and README | Keep decisions, questions and the milestone commit together | UI and API connection, proxy, launcher |
-| Elpidio | Users and workflow | Describe needs and the steps of one workflow | Security actions disabled until login; login and security features after the security lecture |
+| Elpidio | Users and workflow | Describe needs and the steps of one workflow | Login and API access control |
 | Polina | Sketches and interaction | Sketch the screens and feedback for that workflow | Edit/delete, history view, add form, menu labels, server allow-list |
 | Hoi | Data and API exploration | Prepare sample JSON and clarify the proposed operations | Backend rules and data, summary cards, totals, currencies, errors, reminders, Tailwind, README |
 
@@ -287,7 +298,7 @@ outside this milestone.
 
 | User goal | Method | Path | Example JSON / parameters | Success status and response | Meaningful failure | Open question |
 |---|---|---|---|---|---|---|
-| Log in | `POST` | `/login` | `{ "email": "lena.mueller@example.com", "password": "example-password" }` | `200 OK` — `{ "access_token": "<token>", "user": { "id": 1, "email": "lena.mueller@example.com" } }` | `401 Unauthorized` — `{ "error": "invalid_credentials" }` | How long should the bearer token remain valid, and do we need logout or refresh-token operations? |
+| Log in | `POST` | `/login` | `{ "username": "mohamed", "password": "PayallDemo!2026" }` | `200 OK` — bearer token, expiry and authenticated user | `401 Unauthorized` — `{ "error": "invalid_credentials" }` | Tokens expire after 12 hours; refresh tokens are not implemented. |
 | Browse services | `GET` | `/catalog` | No request body | `200 OK` — catalog entries with `id`, `name`, `category_id`, `category`, `default_price` and `billing_period` | – | Prices and billing periods come from the seeded catalog. |
 | See, search and sort subscriptions | `GET` | `/subscriptions?search=netflix&sort=next_charge_date&order=asc` | Optional parameters: `search` (case-insensitive substring of service or category), `sort` (`next_charge_date`, `price`, `service`) and `order` (`asc`, `desc`). | `200 OK` — `{ "subscriptions": [ ... ], "monthly_total": 49.68, "annual_total": 596.20, "next_charge": { "subscription_id": 1, "service": "Netflix", "date": "2026-11-12", "amount": 18.90, "currency": "CHF" }, "currency": "CHF", "cancelled_excluded": 0 }` | `422 Unprocessable Entity` — `{ "error": "invalid_input", "field": "sort", "message": "The input is invalid." }` | Summary cards always include all active subscriptions, even when search filters the list. |
 | Add a subscription | `POST` | `/subscriptions` | Catalog: `{ "catalog_id": 1, "start_date": "2025-09-12", "auto_pay": false }`; custom: `{ "service": "Local Gym", "category_id": 4, "price": 60, "billing_period": "monthly", "start_date": "2025-09-12", "auto_pay": false }` | `201 Created` — catalog values default when omitted and user values override them; custom subscriptions require service, category, price and billing period | `422 Unprocessable Entity` — `{ "error": "catalog_item_not_found", "field": "catalog_id" }`, `{ "error": "price_required", "field": "price" }`, or `{ "error": "billing_period_required", "field": "billing_period" }` | Custom subscriptions do not create catalog rows. |
@@ -420,7 +431,7 @@ needed for one dashboard workflow.
 | Simulated | Done | Payments have no bank connection; autopay is assumed successful on the charge date |
 | Interface only | Replaced | Password change, 2FA, sign out other devices and delete account had no backend support; these actions are now disabled |
 | Security actions | Done | Password change, 2FA, other-device sign-out and account deletion are disabled and labelled `Available after login` |
-| Planned | Open | Login after the security lecture |
+| Authentication | Done | Username/password login, 12-hour revocable bearer tokens, protected API routes and sign out |
 
 ### Trace one interaction: adding a subscription
 
@@ -455,9 +466,9 @@ Reload the page; the data comes from the API, not the browser. Alternatively, ca
 | Saved data | Same POST through the API and database | New row in `usersubscription` | Database had 4 rows, up from 3 |
 | Error | Price `0` | 422, message under Price, nothing saved | Message and red border appeared; database still had 3 subscriptions |
 | Reminders | `Turn off reminders`, then `No, keep it`, 13 Nov 2026 | Reminder disappears and subscription stays | As expected |
-| Limitation | Settings: change password, 2FA, sign out, delete account | Disabled until login exists | The actions are disabled and labelled `Available after login`; they do not call the API or save anything. Login remains planned after the security lecture. |
+| Limitation | Settings: change password, 2FA, sign out other devices, delete account | Outside current authentication scope | These separate security actions remain disabled and do not call the API. The main Sign out action is implemented in the top navigation. |
 
-Automated tests: [`backend/tests`](backend/tests) (67 tests, `pytest`).
+Automated tests: [`backend/tests`](backend/tests) (72 tests, `pytest`).
 
 Screenshots:
 
@@ -475,12 +486,12 @@ Screenshots:
   allow-list are connected.
 - **Working now:** Dashboard and add-subscription workflow, edit, cancel, delete,
   mark as paid, history and reminders.
-- **Open issue:** Login is not implemented. Security features in Settings are disabled
-  until login exists.
-- **Question:** For our page and API on the same origin through `server.py`, should
-  login use a session cookie or a bearer token stored in the browser?
-- **Next step:** After the security lecture, Elpidio adds login and checks it with pytest
-  and a manual login test.
+- **Authentication:** Login is implemented at `/login`. The frontend stores a 12-hour
+  bearer token in session storage, sends it with protected API requests, and revokes it
+  through the Sign out button.
+- **Security limitation:** Password changes, 2FA, signing out other devices and account
+  deletion remain disabled because those separate backend operations are out of scope.
+- **Verification:** The authentication and API test suite passes with `72 passed`.
 
 ## 4. Project management
 
@@ -506,7 +517,7 @@ Search this README for `TODO <your name>`.
 | Notifications | Decided: one combined in-app message, default 7 days before, user can change the number of days | Implement notification settings |
 | Categories | Decided: fixed list including "Other" | Keep the fixed category table |
 | Money | Decided: stored as whole Rappen to avoid rounding errors | Keep API amounts in CHF |
-| Login | After the security lecture | Implement after the security lecture (Elpidio) |
+| Login | Implemented with bearer tokens and sign out | Maintain authentication tests and review token policy |
 | Which currencies? | Decided: CHF, USD and EUR are supported | Group decision (Hoi) |
 | Shared household user needed? | Deferred: the current workflow has one user and no household requirement | Revisit only if the group expands the scope (Elpidio) |
 | How do we store data? | Decided: relational SQL (SQLite) with SQLModel ORM | Implement the first workflow (Hoi) |
@@ -520,7 +531,7 @@ Search this README for `TODO <your name>`.
 |---|---|---|
 | 1 – Design draft | Analysis, workflow, sketches, example JSON and proposed operations | Draft done, open questions listed above |
 | 2 – Contract and available implementation | OpenAPI contract, subscriptions, payments, settings, notifications, history, search and sort endpoints; pytest passes | Implemented and tested |
-| 3 – Integration | Dashboard and add-subscription workflow connected to the API; trace, checks and screenshots in section 3 | Ready for coaching on 16 Nov; login open |
+| 3 – Integration | Dashboard, add-subscription workflow and authentication connected to the API; trace, checks and screenshots in section 3 | Implemented; `72` backend tests pass |
 
 ## 5. References and acknowledgements
 

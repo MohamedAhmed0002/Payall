@@ -7,6 +7,7 @@ from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from models import Category, Subscription, User, UserSubscription
+from auth import hash_password
 
 
 def make_engine(database_file: Path, *, echo: bool = False):
@@ -27,15 +28,14 @@ def make_engine(database_file: Path, *, echo: bool = False):
 
 
 def initialise(engine):
+    _migrate_user_auth_columns(engine)
     SQLModel.metadata.create_all(engine)
     seed = json.loads(Path(__file__).with_name("seed.json").read_text(encoding="utf-8"))
     with Session(engine) as session, session.begin():
         user_data = seed["user"]
-        if session.get(User, user_data["id"]) is None:
-            user_data = {**user_data, "created_at": datetime.fromisoformat(
-                user_data["created_at"].replace("Z", "+00:00")
-            )}
-            session.add(User(**user_data))
+        _seed_user(session, user_data)
+        for account in seed.get("team_accounts", []):
+            _seed_user(session, account)
 
         existing_categories = {category.name for category in session.exec(select(Category)).all()}
         session.add_all(
@@ -70,3 +70,45 @@ def initialise(engine):
                 row["price_rappen"] = int(Decimal(str(row.pop("price"))) * 100)
                 user_subscriptions.append(UserSubscription(**row))
             session.add_all(user_subscriptions)
+
+
+def _migrate_user_auth_columns(engine) -> None:
+    """Add auth columns for an existing local SQLite database, if needed."""
+    with engine.begin() as connection:
+        columns = {
+            row[1]
+            for row in connection.exec_driver_sql('PRAGMA table_info("user")').fetchall()
+        }
+        if not columns:
+            return
+        if "username" not in columns:
+            connection.exec_driver_sql('ALTER TABLE "user" ADD COLUMN username TEXT')
+        if "password_hash" not in columns:
+            connection.exec_driver_sql(
+                'ALTER TABLE "user" ADD COLUMN password_hash TEXT NOT NULL DEFAULT \'\''
+            )
+        if "role" not in columns:
+            connection.exec_driver_sql(
+                'ALTER TABLE "user" ADD COLUMN role TEXT NOT NULL DEFAULT \'admin\''
+            )
+
+
+def _seed_user(session: Session, user_data: dict) -> None:
+    """Create an account once and safely fill credentials after an old-DB migration."""
+    data = {**user_data}
+    password = data.pop("password")
+    data["username"] = data["username"].casefold()
+    data["created_at"] = datetime.fromisoformat(data["created_at"].replace("Z", "+00:00"))
+    user = session.get(User, data["id"])
+    if user is None:
+        session.add(User(**data, password_hash=hash_password(password)))
+        return
+    # Existing school/demo databases predate authentication. Do not overwrite a
+    # password that a user has already changed, but initialise missing values.
+    if not user.username:
+        user.username = data["username"]
+    if not user.password_hash:
+        user.password_hash = hash_password(password)
+    if not user.role:
+        user.role = data.get("role", "admin")
+    session.add(user)

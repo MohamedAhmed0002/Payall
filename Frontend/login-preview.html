@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Payall — Login preview</title>
+  <title>Payall — Sign in</title>
   <style>
     :root {
       color-scheme: dark;
@@ -69,6 +69,8 @@
     .submit:hover { background: #fbbf24; }
     .demo { margin-top: 24px; padding: 14px; border: 1px solid rgba(245,158,11,.25); border-radius: 10px; color: #cbd3df; background: rgba(245,158,11,.07); font-size: 12px; }
     .demo strong { display: block; margin-bottom: 3px; color: #fcd98a; }
+    .error { margin-top: 16px; padding: 12px 14px; border: 1px solid rgba(248,113,113,.4); border-radius: 10px; color: #fecaca; background: rgba(127,29,29,.22); font-size: 13px; }
+    .submit:disabled { opacity: .65; cursor: wait; }
     .footer { margin-top: 22px; color: #778296; text-align: center; font-size: 12px; }
 
     @media (max-width: 780px) {
@@ -96,25 +98,61 @@
     <section class="card" aria-labelledby="login-title">
       <h2 id="login-title">Welcome back</h2>
       <p class="card-copy">Sign in to manage your subscriptions.</p>
-      <form onsubmit="event.preventDefault()">
-        <label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+      <form id="login-form">
+        <div id="login-error" class="error" role="alert" hidden></div>
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" maxlength="100" required placeholder="Enter your username">
         <label for="password">Password</label>
         <div class="password-row">
-          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password">
+          <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required placeholder="Enter your password">
           <button class="show" type="button" onclick="togglePassword()">Show</button>
-        </div>
-        <div class="actions">
-          <label class="remember"><input type="checkbox" name="remember"> Remember me</label>
-          <span style="color:#778296;font-size:12px">Demo access</span>
         </div>
         <button class="submit" type="submit">Sign in</button>
       </form>
-      <div class="demo"><strong>Demo account</strong>lena.mueller@example.com<br>Use the demo password provided for the presentation.</div>
+      <div class="demo"><strong>Demo account</strong>Use the demo username and password provided for the presentation.</div>
       <div class="footer">Your subscriptions are available after signing in.</div>
     </section>
   </main>
   <script>
+    const TOKEN_STORAGE_KEY = 'payall-access-token';
+    const loginForm = document.getElementById('login-form');
+    const loginError = document.getElementById('login-error');
+
+    if (sessionStorage.getItem(TOKEN_STORAGE_KEY)) {
+      window.location.replace('/');
+    }
+
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const submitButton = loginForm.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      submitButton.textContent = 'Signing in…';
+      loginError.hidden = true;
+
+      try {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: loginForm.elements.username.value.trim(),
+            password: loginForm.elements.password.value
+          })
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data?.message || 'Sign in failed. Please try again.');
+        }
+
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
+        window.location.replace('/');
+      } catch (error) {
+        loginError.textContent = error.message || 'Cannot reach Payall. Please try again.';
+        loginError.hidden = false;
+        submitButton.disabled = false;
+        submitButton.textContent = 'Sign in';
+      }
+    });
+
     function togglePassword() {
       const input = document.getElementById('password');
       const button = document.querySelector('.show');

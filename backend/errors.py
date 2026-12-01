@@ -7,6 +7,9 @@ class PayallError(Exception):
 
 
 PAYALL_ERROR_MESSAGES = {
+    "authentication_required": "Sign in is required.",
+    "invalid_credentials": "Username or password is incorrect.",
+    "admin_required": "An administrator account is required.",
     "price_must_be_positive": "Price must be greater than 0.",
     "price_too_high": "Price must not exceed 100000.00.",
     "price_required": "Price is required.",

@@ -114,7 +114,9 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.api_route() is not None:
             self.proxy_to_backend()
-        elif urlsplit(self.path).path in ("/", "/index.html"):
+        elif urlsplit(self.path).path in ("/", "/index.html", "/login"):
+            if urlsplit(self.path).path == "/login":
+                self.path = "/login-preview.html"
             super().do_GET()
         elif urlsplit(self.path).path == "/static/tailwind.css":
             self.serve_tailwind_css()
@@ -122,7 +124,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             self.reject_request()
 
     def do_HEAD(self):
-        if urlsplit(self.path).path in ("/", "/index.html"):
+        if urlsplit(self.path).path in ("/", "/index.html", "/login"):
             super().do_HEAD()
         elif urlsplit(self.path).path == "/static/tailwind.css":
             self.serve_tailwind_css()

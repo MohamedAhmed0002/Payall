@@ -1,19 +1,21 @@
+from contextlib import contextmanager
 from datetime import date
 import sys
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from conftest import authenticated_client
 from main import create_app
 
 
 TODAY = date(2026, 11, 5)
 
 
-def client_for(database_file: Path, current_date: date = TODAY) -> TestClient:
-    return TestClient(create_app(database_file, today=lambda: current_date))
+@contextmanager
+def client_for(database_file: Path, current_date: date = TODAY):
+    with authenticated_client(create_app(database_file, today=lambda: current_date)) as client:
+        yield client
 
 
 def test_seed_payments_status_and_history(tmp_path):
