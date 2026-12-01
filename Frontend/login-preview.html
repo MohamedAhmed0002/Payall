@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payall — Login preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #11151f;
+      --panel: #1b2230;
+      --panel-soft: #232c3c;
+      --text: #f7f8fb;
+      --muted: #a4adbd;
+      --accent: #f59e0b;
+      --accent-dark: #d97706;
+      --line: rgba(255,255,255,.12);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 15%, rgba(245,158,11,.13), transparent 32%),
+        radial-gradient(circle at 85% 82%, rgba(59,130,246,.10), transparent 30%),
+        var(--bg);
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .layout {
+      width: min(1080px, 100%);
+      display: grid;
+      grid-template-columns: 1fr 440px;
+      gap: 72px;
+      align-items: center;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 56px; }
+    .brand-mark {
+      width: 42px; height: 42px; display: grid; place-items: center;
+      border-radius: 13px; color: #1b1608; background: var(--accent);
+      font-size: 23px; font-weight: 900;
+    }
+    .brand-name { font-size: 23px; font-weight: 750; letter-spacing: -.03em; }
+    .eyebrow { margin: 0 0 14px; color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { max-width: 520px; margin: 0 0 20px; font-size: clamp(38px, 5vw, 62px); line-height: 1.04; letter-spacing: -.055em; }
+    .intro { max-width: 490px; margin: 0; color: var(--muted); font-size: 18px; line-height: 1.65; }
+    .benefits { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 34px; }
+    .benefit { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; color: #cbd3df; background: rgba(255,255,255,.035); font-size: 13px; }
+
+    .card { padding: 34px; border: 1px solid var(--line); border-radius: 24px; background: rgba(27,34,48,.9); box-shadow: 0 24px 80px rgba(0,0,0,.3); }
+    .card h2 { margin: 0 0 8px; font-size: 27px; letter-spacing: -.035em; }
+    .card-copy { margin: 0 0 28px; color: var(--muted); }
+    label { display: block; margin: 18px 0 8px; color: #dbe1eb; font-size: 13px; font-weight: 650; }
+    input { width: 100%; padding: 13px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; outline: none; color: var(--text); background: var(--panel-soft); font: inherit; }
+    input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(245,158,11,.15); }
+    .password-row { position: relative; }
+    .password-row input { padding-right: 66px; }
+    .show { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); border: 0; color: var(--muted); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+    .actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 26px; }
+    .remember { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; }
+    .remember input { width: 15px; height: 15px; accent-color: var(--accent); }
+    .submit { width: 100%; margin-top: 28px; padding: 14px; border: 0; border-radius: 10px; color: #211707; background: var(--accent); font: inherit; font-weight: 750; cursor: pointer; }
+    .submit:hover { background: #fbbf24; }
+    .demo { margin-top: 24px; padding: 14px; border: 1px solid rgba(245,158,11,.25); border-radius: 10px; color: #cbd3df; background: rgba(245,158,11,.07); font-size: 12px; }
+    .demo strong { display: block; margin-bottom: 3px; color: #fcd98a; }
+    .footer { margin-top: 22px; color: #778296; text-align: center; font-size: 12px; }
+
+    @media (max-width: 780px) {
+      .layout { grid-template-columns: 1fr; gap: 32px; max-width: 480px; }
+      .brand { margin-bottom: 28px; }
+      .intro, .benefits { display: none; }
+      h1 { font-size: 38px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="layout">
+    <section aria-labelledby="welcome-title">
+      <div class="brand"><div class="brand-mark">P</div><div class="brand-name">Payall</div></div>
+      <p class="eyebrow">Subscription tracking, simplified</p>
+      <h1 id="welcome-title">Know what you pay for.</h1>
+      <p class="intro">Keep every subscription, renewal date and payment status in one clear overview.</p>
+      <div class="benefits" aria-label="Payall features">
+        <span class="benefit">Monthly spending overview</span>
+        <span class="benefit">Renewal reminders</span>
+        <span class="benefit">Simple and private</span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="login-title">
+      <h2 id="login-title">Welcome back</h2>
+      <p class="card-copy">Sign in to manage your subscriptions.</p>
+      <form onsubmit="event.preventDefault()">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+        <label for="password">Password</label>
+        <div class="password-row">
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password">
+          <button class="show" type="button" onclick="togglePassword()">Show</button>
+        </div>
+        <div class="actions">
+          <label class="remember"><input type="checkbox" name="remember"> Remember me</label>
+          <span style="color:#778296;font-size:12px">Demo access</span>
+        </div>
+        <button class="submit" type="submit">Sign in</button>
+      </form>
+      <div class="demo"><strong>Demo account</strong>lena.mueller@example.com<br>Use the demo password provided for the presentation.</div>
+      <div class="footer">Your subscriptions are available after signing in.</div>
+    </section>
+  </main>
+  <script>
+    function togglePassword() {
+      const input = document.getElementById('password');
+      const button = document.querySelector('.show');
+      input.type = input.type === 'password' ? 'text' : 'password';
+      button.textContent = input.type === 'password' ? 'Show' : 'Hide';
+    }
+  </script>
+</body>
+</html>
