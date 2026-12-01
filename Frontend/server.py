@@ -20,6 +20,8 @@ API_ROUTES = {
         re.compile(r"^/settings$"),
     ),
     "POST": (
+        re.compile(r"^/login$"),
+        re.compile(r"^/logout$"),
         re.compile(r"^/subscriptions$"),
         re.compile(r"^/subscriptions/\d+/(payments|cancel)$"),
         re.compile(r"^/notifications/\d+/dismiss$"),
@@ -76,10 +78,13 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         content_length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(content_length) if content_length > 0 else None
 
+        headers = {"Content-Type": "application/json"}
+        if self.headers.get("Authorization"):
+            headers["Authorization"] = self.headers["Authorization"]
         req = Request(
             target_url,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers=headers,
             method=self.command,
         )
 
