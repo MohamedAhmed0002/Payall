@@ -43,11 +43,20 @@ def test_mohamed_can_list_owned_subscriptions(tmp_path):
     assert {item["id"] for item in response.json()["subscriptions"]} == {1, 2, 3}
 
 
+def test_mohamed_can_delete_owned_subscription(tmp_path):
+    with client_for(tmp_path) as client:
+        headers = login_as(client, "mohamed")
+        response = client.delete("/subscriptions/1", headers=headers)
+
+    assert response.status_code == 204
+
+
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
         ("GET", "/subscriptions", None),
         ("GET", "/catalog", None),
+        ("DELETE", "/subscriptions/1", None),
         (
             "POST",
             "/subscriptions",

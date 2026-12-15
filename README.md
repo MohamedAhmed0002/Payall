@@ -1,7 +1,8 @@
 # PayAll
 
 **Current stage:** Milestone 3 – integration. The dashboard, add-subscription workflow,
-and sign-in are connected to the API. Protected API routes require a bearer token.
+sign-up, login, sign out and account settings are connected to the API. Protected API
+routes require a bearer token.
 
 **Getting started:** See the [backend setup guide](backend/README.md).
 
@@ -29,7 +30,9 @@ not needed. In the terminal run `python start_all.py` from /workspaces/Payall. W
 you see `Application startup complete`, open port 3000 in the Ports tab (globe icon).
 Port 8000 + `/docs` opens Swagger. The message that no browser could be opened is
 normal in Codespaces.
-Open the frontend at `/login`. The four local demo accounts are all administrators:
+Open the frontend at `/login`. To create a new account, open `/signup`. The four seeded
+accounts are fictional demo credentials in `backend/seed.json`, for local use only and
+to be removed before deployment. The database stores only password hashes:
 
 | Team member | Username | Password |
 |---|---|---|
@@ -38,18 +41,16 @@ Open the frontend at `/login`. The four local demo accounts are all administrato
 | Polina | `polina` | `PayallDemo!2026` |
 | Hoi | `hoi` | `PayallDemo!2026` |
 
-These credentials are for the local/demo environment only. They are defined in
-`backend/seed.json` and created automatically when the database is initialized.
-If you reuse an older codespace: run `git pull`, then delete
-`backend/data/payall.sqlite` before starting, otherwise the old database does not
-match the current tables (error `no such column`).
+These credentials are defined in `backend/seed.json` and created automatically when the
+database is initialized. After pulling, delete `backend/data/payall.sqlite` once before
+starting: the old database has old password hashes and is missing new tables.
 
 On first start, `backend/data/payall.sqlite` is created from `backend/seed.json`.
-It contains fictional user Lena Müller, Netflix, SBB Halbtax, Spotify and a catalog
+It contains the seeded demo user Mohamed, Netflix, SBB Halbtax, Spotify and a catalog
 of about 58 Swiss services. To reset it, stop the app, delete `payall.sqlite`, and
 start again.
 
-Run the tests with `cd backend && pytest` (72 tests).
+Run the tests with `cd backend && pytest` (111 tests).
 
 ## Project overview
 
@@ -60,9 +61,9 @@ Payall is a web app to track spending, manage budgets and monitor subscriptions.
 | Member | Initial responsibility | Next action | Integration work |
 |---|---|---|---|
 | Mohamed | Coordination and README | Keep decisions, questions and the milestone commit together | UI and API connection, proxy, launcher |
-| Elpidio | Users and workflow | Describe needs and the steps of one workflow | Login and API access control |
+| Elpidio | Users and workflow | Describe needs and the steps of one workflow | Login, bearer tokens and API access control |
 | Polina | Sketches and interaction | Sketch the screens and feedback for that workflow | Edit/delete, history view, add form, menu labels, server allow-list |
-| Hoi | Data and API exploration | Prepare sample JSON and clarify the proposed operations | Backend rules and data, summary cards, totals, currencies, errors, reminders, Tailwind, README |
+| Hoi | Data and API exploration | Prepare sample JSON and clarify the proposed operations | Backend rules and data, summary cards, totals, currencies, errors, reminders, Tailwind, README, security review and follow-ups (Argon2, login limit, sign-up, account settings, access tests) |
 
 We review each other's work so everyone understands the draft.
 
@@ -193,12 +194,16 @@ The examples below use `1`, `2`, and `3`, matching the implemented system.
 ```json
 {
   "id": 1,
-  "name": "Lena Müller",
-  "email": "lena.mueller@example.com",
+  "name": "Mohamed",
+  "email": "mohamed@payall.local",
+  "username": "mohamed",
   "currency": "CHF",
+  "reminder_days": 7,
   "created_at": "2025-09-01T08:30:00Z"
 }
 ```
+
+The password is never returned and is stored only as a hash.
 
 #### Subscriptions
 
@@ -292,13 +297,36 @@ The API returns only the authenticated user's subscriptions. Search and sorting 
 handled by query parameters, and notification activation is updated through the same
 partial-update operation as other editable fields.
 
-The request examples use the subscription fields defined above. Authentication is
-represented by a bearer token after login; password storage and payment integration are
-outside this milestone.
+The request examples use the subscription fields defined above. Login is
+`POST /login` with a username and password. It returns a random bearer token, while
+only the token's SHA-256 hash is stored in `auth_token`; tokens are valid for 12 hours.
+The browser keeps the token in `sessionStorage` and sends it as
+`Authorization: Bearer ...`. `Frontend/server.py` forwards that header. The page and
+API are same-origin, so there is no CORS; no cookies are used, so CSRF does not apply.
+Passwords are stored only as Argon2 hashes using `pwdlib` (lecture 08, annex A8).
+Unknown usernames are checked against a dummy hash so response time does not reveal
+which usernames exist. After five failed attempts for a username, login returns
+`429 too_many_attempts` with `Retry-After: 60` and requires a one-minute wait; the
+limit is kept in memory.
+
+There is one role: each user can only see and change their own data. Every API route
+except `/login` and `/signup` requires a valid token. `401` means there is no valid
+login. `404` means the object does not exist for this user; this is used instead of
+`403` so users cannot learn which IDs exist. `403` means a logged-in user supplied the
+wrong confirmation password for a password change or account deletion. `422` means
+invalid input, and `409` means the username or email is taken. All errors use
+`{"error", "field", "message"}`. Two-factor authentication was removed; it is not part
+of lecture 08 or this project's scope. Payment integration remains outside the scope.
 
 | User goal | Method | Path | Example JSON / parameters | Success status and response | Meaningful failure | Open question |
 |---|---|---|---|---|---|---|
-| Log in | `POST` | `/login` | `{ "username": "mohamed", "password": "PayallDemo!2026" }` | `200 OK` — bearer token, expiry and authenticated user | `401 Unauthorized` — `{ "error": "invalid_credentials" }` | Tokens expire after 12 hours; refresh tokens are not implemented. |
+| Sign up | `POST` | `/signup` | `{ "name": "New User", "email": "new@example.com", "username": "newuser", "password": "a secure password" }` | `201 Created` — public user details; password is not returned | `409 Conflict` — username or email taken; `422 Unprocessable Entity` — invalid input | Password must be 15–128 characters. |
+| Log in | `POST` | `/login` | `{ "username": "mohamed", "password": "PayallDemo!2026" }` | `200 OK` — random bearer token, valid for 12 hours | `401 Unauthorized` — invalid credentials; `429 Too Many Requests` — five failed attempts, wait one minute | Token is stored in browser session storage; no refresh token. |
+| Log out | `POST` | `/logout` | No request body | `204 No Content` — current token revoked | `401 Unauthorized` — no valid login | – |
+| Who am I | `GET` | `/me` | No request body | `200 OK` — `{ "name": "Mohamed", "username": "mohamed", "active_sessions": 1 }` | `401 Unauthorized` — no valid login | – |
+| Change password | `POST` | `/me/password` | `{ "current_password": "old password", "new_password": "new secure password" }` | `204 No Content` — password changed and other devices signed out | `403 Forbidden` — wrong current password; `422 Unprocessable Entity` — invalid new password | – |
+| Sign out other devices | `POST` | `/me/logout-others` | No request body | `200 OK` — `{ "active_sessions": 1 }`; current device stays signed in | `401 Unauthorized` — no valid login | – |
+| Delete account | `DELETE` | `/me` | `{ "password": "current password" }` | `204 No Content` — permanently deletes this user's payments, subscriptions, tokens and account | `403 Forbidden` — wrong password; `401 Unauthorized` — no valid login | Shared catalog, categories and exchange rates stay; username can be registered again. |
 | Browse services | `GET` | `/catalog` | No request body | `200 OK` — catalog entries with `id`, `name`, `category_id`, `category`, `default_price` and `billing_period` | – | Prices and billing periods come from the seeded catalog. |
 | See, search and sort subscriptions | `GET` | `/subscriptions?search=netflix&sort=next_charge_date&order=asc` | Optional parameters: `search` (case-insensitive substring of service or category), `sort` (`next_charge_date`, `price`, `service`) and `order` (`asc`, `desc`). | `200 OK` — `{ "subscriptions": [ ... ], "monthly_total": 49.68, "annual_total": 596.20, "next_charge": { "subscription_id": 1, "service": "Netflix", "date": "2026-11-12", "amount": 18.90, "currency": "CHF" }, "currency": "CHF", "cancelled_excluded": 0 }` | `422 Unprocessable Entity` — `{ "error": "invalid_input", "field": "sort", "message": "The input is invalid." }` | Summary cards always include all active subscriptions, even when search filters the list. |
 | Add a subscription | `POST` | `/subscriptions` | Catalog: `{ "catalog_id": 1, "start_date": "2025-09-12", "auto_pay": false }`; custom: `{ "service": "Local Gym", "category_id": 4, "price": 60, "billing_period": "monthly", "start_date": "2025-09-12", "auto_pay": false }` | `201 Created` — catalog values default when omitted and user values override them; custom subscriptions require service, category, price and billing period | `422 Unprocessable Entity` — `{ "error": "catalog_item_not_found", "field": "catalog_id" }`, `{ "error": "price_required", "field": "price" }`, or `{ "error": "billing_period_required", "field": "billing_period" }` | Custom subscriptions do not create catalog rows. |
@@ -429,9 +457,9 @@ needed for one dashboard workflow.
 |---|---|---|
 | Connected | Done | Dashboard (cards, list, search and sort), add (catalog and custom), edit, mark as paid, cancel, delete, reminders (dismiss and turn off), billing history and reminder days in Settings |
 | Simulated | Done | Payments have no bank connection; autopay is assumed successful on the charge date |
-| Interface only | Replaced | Password change, 2FA, sign out other devices and delete account had no backend support; these actions are now disabled |
-| Security actions | Done | Password change, 2FA, other-device sign-out and account deletion are disabled and labelled `Available after login` |
-| Authentication | Done | Username/password login, 12-hour revocable bearer tokens, protected API routes and sign out |
+| Interface only | Removed | Two-factor authentication (2FA) was removed; it is not part of lecture 08 or this project's scope |
+| Security actions | Done | Password change, sign out other devices and account deletion are connected to the API |
+| Authentication | Done | Sign-up, username/password login, Argon2 password hashes, login limit, 12-hour revocable bearer tokens, protected API routes and sign out |
 
 ### Trace one interaction: adding a subscription
 
@@ -466,9 +494,40 @@ Reload the page; the data comes from the API, not the browser. Alternatively, ca
 | Saved data | Same POST through the API and database | New row in `usersubscription` | Database had 4 rows, up from 3 |
 | Error | Price `0` | 422, message under Price, nothing saved | Message and red border appeared; database still had 3 subscriptions |
 | Reminders | `Turn off reminders`, then `No, keep it`, 13 Nov 2026 | Reminder disappears and subscription stays | As expected |
-| Limitation | Settings: change password, 2FA, sign out other devices, delete account | Outside current authentication scope | These separate security actions remain disabled and do not call the API. The main Sign out action is implemented in the top navigation. |
+| Access control | Logged in as Hoi, request Mohamed's subscription | `404 Not Found`; Mohamed's data is unchanged | Confirmed by the access-control tests; routes enforce ownership in the API. |
 
-Automated tests: [`backend/tests`](backend/tests) (72 tests, `pytest`).
+Automated tests: [`backend/tests`](backend/tests) (`111 passed`, `pytest`).
+
+### Security: protected action
+
+**Action:** Deleting a subscription with `DELETE /subscriptions/{id}`.
+
+**Policy:** There is one role: each user can only see and change their own data. `401`
+means there is no valid login. `404` means the object does not exist for this user; it
+is used instead of `403` so users cannot learn which IDs exist. `403` means a logged-in
+user gave the wrong confirmation password, for example on `DELETE /me`. The server
+checks authentication and ownership for every request. Hiding a button in the frontend
+is not protection.
+
+**Reproducible checks:** Start the app as described in [How to run](#how-to-run).
+
+| Case | Request through the frontend proxy | Matching test in `backend/tests/test_access_control.py` |
+|---|---|---|
+| Allowed: Mohamed deletes his own subscription; `204 No Content` | `TOKEN=$(curl -sS -X POST http://127.0.0.1:3000/api/login -H 'Content-Type: application/json' -d '{"username":"mohamed","password":"PayallDemo!2026"}' \| python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') && curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/1 -H "Authorization: Bearer $TOKEN"` | `test_mohamed_can_delete_owned_subscription` |
+| Missing credentials: no token; `401 authentication_required` | `curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/1` | `test_routes_require_login` |
+| Denied: Hoi tries to delete Mohamed's subscription 1; `404`, Mohamed's data unchanged | `TOKEN=$(curl -sS -X POST http://127.0.0.1:3000/api/login -H 'Content-Type: application/json' -d '{"username":"hoi","password":"PayallDemo!2026"}' \| python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') && curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/1 -H "Authorization: Bearer $TOKEN"` | `test_hoi_cannot_access_or_change_mohameds_subscription` |
+
+Run all tests with `cd backend && pytest`.
+
+**Limitations:** Demo passwords are in `backend/seed.json`; they are fictional and
+must be removed before deployment. A token in `sessionStorage` could be stolen by an
+injected script; rendering API text with `textContent` and `escapeHtml` reduces this
+risk. The login limit is in memory and resets on restart; someone can lock a username
+for one minute. There is no sign-up limit, email verification or password reset. The
+local run uses HTTP; deployment needs HTTPS. Expired tokens are not cleaned up.
+`GET /subscriptions` and `GET /notifications` still record due autopay payments, a
+state change during a read kept as a mock for a nightly job. Account deletion is
+permanent (Swiss/EU right to erasure); there is no undo.
 
 Screenshots:
 
@@ -485,45 +544,43 @@ Screenshots:
   Errors are readable. Currencies, reminder actions, local Tailwind and the server
   allow-list are connected.
 - **Working now:** Dashboard and add-subscription workflow, edit, cancel, delete,
-  mark as paid, history and reminders.
-- **Authentication:** Login is implemented at `/login`. The frontend stores a 12-hour
-  bearer token in session storage, sends it with protected API requests, and revokes it
-  through the Sign out button.
-- **Security limitation:** Password changes, 2FA, signing out other devices and account
-  deletion remain disabled because those separate backend operations are out of scope.
-- **Verification:** The authentication and API test suite passes with `72 passed`.
+  mark as paid, history, reminders, sign-up, login, sign out and account settings.
+- **Security work:** Argon2 password hashes, timing-resistant checks for unknown
+  usernames, a login limit, 12-hour bearer tokens, per-user access control and account
+  security actions are implemented. Two-factor authentication was removed from scope.
+- **Verification:** `cd backend && pytest` passes with `111 passed`; see
+  [Security: protected action](#security-protected-action) for reproducible access checks.
 
 ## 4. Project management
 
 ### Open team tasks
 
-Search this README for `TODO <your name>`.
+Search this README for TODO <your name>.
 
-- **Polina:** Confirm or edit the design changes against Figma, then remove the marker ([Changes from the design](#changes-from-the-design-figma-design-coaching-5-oct)).
-- **Elpidio:** Workflow table checked; interface-only security actions are disabled; shared household users are deferred; implement login after the security lecture ([User stories and first workflow](#user-stories-and-first-workflow), [Current workflow and frontend choice](#current-workflow-and-frontend-choice), [Decisions, open questions and next steps](#decisions-open-questions-and-next-steps)).
-- **Mohamed:** Update implemented next steps and confirm the first-version and budgeting decisions ([Decisions, open questions and next steps](#decisions-open-questions-and-next-steps)).
+- **Elpidio:** Login is implemented; follow-ups are done by the team.
+- **Mohamed:** Decisions table updated ([Decisions, open questions and next steps](#decisions-open-questions-and-next-steps)).
 
 ### Decisions, open questions and next steps
 
 | Question / decision | Current position | Next step / person |
 |---|---|---|
-| How big is the first version? | Subscriptions only, no bank connection | Confirm with the group (Mohamed) |
-| Budgets and spending tracking | Later | Confirm with the group (Mohamed) |
-| Edit screen | Decided: edit button in the overview opens the detailed form | Implement in the frontend (Polina) |
-| Payment | Decided: two options, autopay or manual; no bank connection, mock data only | Implement mock choices later |
-| Delete vs cancel | Decided: delete removes a wrong entry completely; cancel ends a subscription, it stays on the dashboard as "Cancelled, ends <date>" until the end of the paid period, then only appears in the history | Define cancellation workflow |
-| Changing the plan | Decided: a new billing period starts from the next charge date | Keep this rule in the API |
+| How big is the first version? | Decided: subscriptions only, no bank connection | Done (team) |
+| Budgets and spending tracking | Decided: not part of this project; possible later extension | – |
+| Edit screen | Decided: edit button in the overview opens the detailed form | Done (Polina) |
+| Payment | Decided: two options, autopay or manual; no bank connection, mock data only | Done (team) |
+| Delete vs cancel | Decided: delete removes a wrong entry completely; cancel ends a subscription, it stays on the dashboard as "Cancelled, ends <date>" until the end of the paid period, then only appears in the history | Done (Polina) |
+| Changing the plan | Decided: a new billing period starts from the next charge date | Done (team) |
 | Renew the billing period button | Decided: removed from the design (Polina) | – |
-| Notifications | Decided: one combined in-app message, default 7 days before, user can change the number of days | Implement notification settings |
+| Notifications | Decided: one combined in-app message, default 7 days before, user can change the number of days | Done (Hoi) |
 | Categories | Decided: fixed list including "Other" | Keep the fixed category table |
 | Money | Decided: stored as whole Rappen to avoid rounding errors | Keep API amounts in CHF |
-| Login | Implemented with bearer tokens and sign out | Maintain authentication tests and review token policy |
+| Login | Implemented with sign-up, Argon2 password hashes, login limit, bearer tokens and sign out | Done; see [Security: protected action](#security-protected-action) |
+| Denied case: 404 or 403? | Decided: 404 for other users' objects, 403 for wrong confirmation password | Done (team) |
+| Delete account: soft or real delete? | Decided: real delete (privacy, right to erasure) | Done (team) |
 | Which currencies? | Decided: CHF, USD and EUR are supported | Group decision (Hoi) |
 | Shared household user needed? | Deferred: the current workflow has one user and no household requirement | Revisit only if the group expands the scope (Elpidio) |
-| How do we store data? | Decided: relational SQL (SQLite) with SQLModel ORM | Implement the first workflow (Hoi) |
+| How do we store data? | Decided: relational SQL (SQLite) with SQLModel ORM | Done (Hoi) |
 | Frontend technology | Decided: static HTML + JavaScript calling the API (browser + API approach, lecture 07) | Done (team) |
-
-**[TODO Mohamed]** Update the 'Next step / person' column: several rows are already implemented (Payment, Notifications, Edit screen, Delete vs cancel); confirm the rows 'How big is the first version?' and 'Budgets and spending tracking'.
 
 ### Milestone progress
 
@@ -531,7 +588,7 @@ Search this README for `TODO <your name>`.
 |---|---|---|
 | 1 – Design draft | Analysis, workflow, sketches, example JSON and proposed operations | Draft done, open questions listed above |
 | 2 – Contract and available implementation | OpenAPI contract, subscriptions, payments, settings, notifications, history, search and sort endpoints; pytest passes | Implemented and tested |
-| 3 – Integration | Dashboard, add-subscription workflow and authentication connected to the API; trace, checks and screenshots in section 3 | Implemented; `72` backend tests pass |
+| 3 – Integration | Dashboard, add-subscription workflow, authentication and account security connected to the API; trace, checks and screenshots in section 3 | Implemented; `111` backend tests pass |
 
 ## 5. References and acknowledgements
 
