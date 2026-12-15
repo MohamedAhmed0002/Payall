@@ -1,8 +1,9 @@
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Callable, Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -30,6 +31,7 @@ from models import (
 )
 from auth import (
     AuthenticationError,
+    LoginAttempts,
     login,
     logout,
     user_from_authorization,
@@ -60,6 +62,7 @@ def create_app(
     echo: bool = False,
     today=date.today,
     rate_fetcher: RateFetcher | None = None,
+    login_clock: Callable[[], float] = time.monotonic,
 ) -> FastAPI:
     engine = make_engine(database_file, echo=echo)
 
@@ -76,6 +79,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.engine = engine
+    app.state.login_attempts = LoginAttempts(clock=login_clock)
 
     def get_session():
         with Session(engine) as session:
@@ -137,13 +141,34 @@ def create_app(
         summary="Log in with a username and password",
         responses={
             401: {"model": Error, "description": "Invalid credentials"},
+            429: {
+                "model": Error,
+                "description": "Too many failed login attempts",
+                "headers": {
+                    "Retry-After": {
+                        "description": "Seconds to wait before trying again",
+                        "schema": {"type": "integer"},
+                    }
+                },
+            },
             422: {"model": Error, "description": "Invalid input"},
         },
     )
     def post_login(payload: LoginInput, session: DatabaseSession):
+        if app.state.login_attempts.is_blocked(payload.username):
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": "too_many_attempts",
+                    "field": "username",
+                    "message": PAYALL_ERROR_MESSAGES["too_many_attempts"],
+                },
+                headers={"Retry-After": "60"},
+            )
         try:
             access_token, user, expires_in = login(session, payload.username, payload.password)
         except AuthenticationError:
+            app.state.login_attempts.record_failure(payload.username)
             return JSONResponse(
                 status_code=401,
                 content={
@@ -153,6 +178,7 @@ def create_app(
                 },
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        app.state.login_attempts.clear(payload.username)
         return LoginOutput(
             access_token=access_token,
             expires_in=expires_in,

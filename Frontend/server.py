@@ -91,12 +91,15 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         try:
             resp = urlopen(req)
             status = resp.status
+            retry_after = resp.headers.get("Retry-After")
             resp_body = resp.read() if status != 204 else b""
         except HTTPError as e:
             status = e.status
+            retry_after = e.headers.get("Retry-After")
             resp_body = e.read()
         except URLError:
             status = 502
+            retry_after = None
             resp_body = json.dumps({
                 "error": "backend_unreachable",
                 "field": "server",
@@ -106,6 +109,8 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         self.send_response(status)
         if status != 204:
             self.send_header("Content-Type", "application/json")
+        if retry_after is not None:
+            self.send_header("Retry-After", retry_after)
         self.end_headers()
 
         if status != 204 and resp_body:

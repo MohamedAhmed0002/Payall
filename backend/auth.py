@@ -1,18 +1,22 @@
 """Password and bearer-token helpers for the local Payall application."""
 
-import base64
+from collections import OrderedDict
+from collections.abc import Callable
 import hashlib
-import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
+import time
 
+from pwdlib import PasswordHash
+from pwdlib.exceptions import HashVerificationError, UnknownHashError
 from sqlmodel import Session, select
 
 from models import AuthToken, User
 
 
-PASSWORD_ITERATIONS = 260_000
 TOKEN_LIFETIME = timedelta(hours=12)
+password_hash = PasswordHash.recommended()
+DUMMY_HASH = password_hash.hash("unused-unknown-account-password")
 
 
 class AuthenticationError(Exception):
@@ -30,37 +34,55 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def hash_password(password: str, *, salt: bytes | None = None) -> str:
-    """Return a salted PBKDF2-SHA256 password hash suitable for storage."""
-    if salt is None:
-        salt = secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS
-    )
-    return "$".join(
-        (
-            "pbkdf2_sha256",
-            str(PASSWORD_ITERATIONS),
-            base64.b64encode(salt).decode("ascii"),
-            base64.b64encode(digest).decode("ascii"),
-        )
-    )
+def hash_password(password: str) -> str:
+    """Return a secure password hash suitable for storage."""
+    return password_hash.hash(password)
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    """Compare a candidate password with a stored PBKDF2-SHA256 hash."""
-    try:
-        algorithm, iterations, salt_b64, expected_b64 = stored_hash.split("$", 3)
-        if algorithm != "pbkdf2_sha256":
-            return False
-        salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
-        expected = base64.b64decode(expected_b64.encode("ascii"), validate=True)
-        candidate = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), salt, int(iterations)
-        )
-    except (AttributeError, ValueError, TypeError):
+    """Compare a candidate password with a stored password hash."""
+    if not stored_hash:
         return False
-    return hmac.compare_digest(candidate, expected)
+    try:
+        return password_hash.verify(password, stored_hash)
+    except (HashVerificationError, UnknownHashError, ValueError, TypeError):
+        return False
+
+
+class LoginAttempts:
+    """Track failed login attempts in memory, independently per username."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic):
+        self.clock = clock
+        self._attempts: OrderedDict[str, tuple[float, int]] = OrderedDict()
+
+    def is_blocked(self, username: str) -> bool:
+        key = username.strip().casefold()
+        attempt = self._attempts.get(key)
+        if attempt is None:
+            return False
+        first_attempt, failures = attempt
+        if self.clock() >= first_attempt + 60:
+            del self._attempts[key]
+            return False
+        return failures >= 5
+
+    def record_failure(self, username: str) -> None:
+        key = username.strip().casefold()
+        now = self.clock()
+        attempt = self._attempts.get(key)
+        if attempt is None or now >= attempt[0] + 60:
+            if attempt is not None:
+                del self._attempts[key]
+            if len(self._attempts) >= 1000:
+                self._attempts.popitem(last=False)
+            self._attempts[key] = (now, 1)
+            return
+        first_attempt, failures = attempt
+        self._attempts[key] = (first_attempt, failures + 1)
+
+    def clear(self, username: str) -> None:
+        self._attempts.pop(username.strip().casefold(), None)
 
 
 def _token_hash(token: str) -> str:
@@ -73,7 +95,12 @@ def login(session: Session, username: str, password: str) -> tuple[str, User, in
     user = session.exec(
         select(User).where(User.username == normalized_username)
     ).first()
-    if user is None or not verify_password(password, user.password_hash):
+    if user is None:
+        # Check a hash even when the username does not exist, so the response time does not
+        # reveal which usernames exist.
+        verify_password(password, DUMMY_HASH)
+        raise AuthenticationError()
+    if not verify_password(password, user.password_hash):
         raise AuthenticationError()
 
     raw_token = secrets.token_urlsafe(32)
