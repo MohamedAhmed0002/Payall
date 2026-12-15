@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import httpx
+import pytest
 from sqlmodel import Session, select
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -40,6 +41,29 @@ def currency_payload(currency, *, billing_period="monthly", auto_pay=False):
         "start_date": "2026-11-12",
         "auto_pay": auto_pay,
     }
+
+
+@pytest.mark.parametrize("currency", ["EUR", "USD"])
+def test_catalog_subscription_preserves_currency(tmp_path, currency):
+    with make_client(tmp_path / "payall.sqlite", lambda *_args: Decimal("0.80")) as client:
+        response = client.post(
+            "/subscriptions",
+            json={
+                "catalog_id": 1,
+                "currency": currency,
+                "price": 12,
+                "start_date": "2026-11-12",
+                "auto_pay": False,
+            },
+        )
+        assert response.status_code == 201
+        subscription = response.json()
+        assert subscription["currency"] == currency
+
+        details = client.get(f"/subscriptions/{subscription['id']}")
+
+    assert details.status_code == 200
+    assert details.json()["currency"] == currency
 
 
 def test_manual_usd_payment_and_history_use_payment_rate(tmp_path):
