@@ -30,9 +30,6 @@ from errors import PAYALL_ERROR_MESSAGES, PayallError
 from rates import RateFetcher, get_rate
 
 
-CURRENT_USER_ID = 1
-
-
 def _add_months(value: date, months: int) -> date:
     month_index = value.year * 12 + value.month - 1 + months
     year, month_index = divmod(month_index, 12)
@@ -94,7 +91,7 @@ def _one_year_after(value: date) -> date:
 
 
 def get_own_subscription(
-    session: Session, subscription_id: int, user_id: int = CURRENT_USER_ID
+    session: Session, subscription_id: int, user_id: int
 ) -> UserSubscription:
     subscription = session.exec(
         select(UserSubscription).where(
@@ -108,7 +105,7 @@ def get_own_subscription(
 
 
 def record_due_autopay_payments(
-    session: Session, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, today: date, user_id: int
 ) -> None:
     """Mock replacement for a payment provider or nightly job: an automatic payment is assumed to succeed on its charge date."""
     subscriptions = session.exec(
@@ -255,7 +252,7 @@ def _to_output(session: Session, subscription: UserSubscription, today: date) ->
 
 
 def create_subscription(
-    session: Session, payload: SubscriptionInput, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, payload: SubscriptionInput, today: date, user_id: int
 ) -> SubscriptionOutput:
     record_due_autopay_payments(session, today, user_id)
     if payload.price is not None and payload.price <= 0:
@@ -316,7 +313,7 @@ def create_subscription(
 
 
 def read_subscription(
-    session: Session, subscription_id: int, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, subscription_id: int, today: date, user_id: int
 ) -> SubscriptionOutput:
     record_due_autopay_payments(session, today, user_id)
     return _to_output(session, get_own_subscription(session, subscription_id, user_id), today)
@@ -345,7 +342,7 @@ def list_catalog(session: Session) -> list[CatalogItem]:
     ]
 
 
-def read_settings(session: Session, user_id: int = CURRENT_USER_ID) -> SettingsOutput:
+def read_settings(session: Session, user_id: int) -> SettingsOutput:
     user = session.get(User, user_id)
     if user is None:
         raise PayallError("user_not_found", "id", status=404)
@@ -353,7 +350,7 @@ def read_settings(session: Session, user_id: int = CURRENT_USER_ID) -> SettingsO
 
 
 def update_settings(
-    session: Session, payload: SettingsUpdate, user_id: int = CURRENT_USER_ID
+    session: Session, payload: SettingsUpdate, user_id: int
 ) -> SettingsOutput:
     if not 1 <= payload.reminder_days <= 30:
         raise PayallError("invalid_input", "reminder_days")
@@ -368,7 +365,7 @@ def update_settings(
 
 
 def list_notifications(
-    session: Session, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, today: date, user_id: int
 ) -> NotificationOutput:
     record_due_autopay_payments(session, today, user_id)
     settings = read_settings(session, user_id)
@@ -445,7 +442,7 @@ def list_notifications(
 
 
 def dismiss_notification(
-    session: Session, subscription_id: int, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, subscription_id: int, today: date, user_id: int
 ) -> NotificationOutput:
     subscription = get_own_subscription(session, subscription_id, user_id)
     notifications = list_notifications(session, today, user_id)
@@ -462,7 +459,7 @@ def dismiss_notification(
 
 
 def list_history(
-    session: Session, event_type: str | None, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, event_type: str | None, today: date, user_id: int
 ) -> HistoryOutput:
     record_due_autopay_payments(session, today, user_id)
     if event_type not in (None, "payment", "cancellation"):
@@ -520,11 +517,11 @@ def list_history(
 def list_subscriptions(
     session: Session,
     today: date,
+    user_id: int,
     search: str | None = None,
     sort: str = "id",
     order: str = "asc",
     rate_fetcher: RateFetcher | None = None,
-    user_id: int = CURRENT_USER_ID,
 ) -> SubscriptionList:
     record_due_autopay_payments(session, today, user_id)
     sort = sort or "id"
@@ -636,7 +633,7 @@ def edit_subscription(
     subscription_id: int,
     payload: SubscriptionUpdate,
     today: date,
-    user_id: int = CURRENT_USER_ID,
+    user_id: int,
 ) -> SubscriptionOutput:
     record_due_autopay_payments(session, today, user_id)
     subscription = get_own_subscription(session, subscription_id, user_id)
@@ -688,7 +685,7 @@ def edit_subscription(
 
 
 def mark_subscription_paid(
-    session: Session, subscription_id: int, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, subscription_id: int, today: date, user_id: int
 ) -> PaymentOutput:
     record_due_autopay_payments(session, today, user_id)
     subscription = get_own_subscription(session, subscription_id, user_id)
@@ -728,7 +725,7 @@ def mark_subscription_paid(
 
 
 def cancel_subscription(
-    session: Session, subscription_id: int, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, subscription_id: int, today: date, user_id: int
 ) -> SubscriptionOutput:
     record_due_autopay_payments(session, today, user_id)
     subscription = get_own_subscription(session, subscription_id, user_id)
@@ -751,7 +748,7 @@ def cancel_subscription(
 
 
 def delete_subscription(
-    session: Session, subscription_id: int, today: date, user_id: int = CURRENT_USER_ID
+    session: Session, subscription_id: int, today: date, user_id: int
 ) -> None:
     record_due_autopay_payments(session, today, user_id)
     subscription = get_own_subscription(session, subscription_id, user_id)

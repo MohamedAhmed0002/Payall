@@ -19,10 +19,6 @@ class AuthenticationError(Exception):
     """Raised when a request does not have a valid, active login token."""
 
 
-class AuthorizationError(Exception):
-    """Raised when a valid user does not have the required role."""
-
-
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 

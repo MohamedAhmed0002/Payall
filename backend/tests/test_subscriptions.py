@@ -148,7 +148,7 @@ def test_list_calculates_next_charge_dates(tmp_path):
     engine = make_engine(tmp_path / "payall.sqlite")
     initialise(engine)
     with Session(engine) as session:
-        result = list_subscriptions(session, date(2026, 10, 20))
+        result = list_subscriptions(session, date(2026, 10, 20), user_id=1)
     next_dates = {subscription.service: subscription.next_charge_date for subscription in result.subscriptions}
     assert next_dates["Netflix"] == date(2026, 11, 12)
     assert next_dates["Spotify"] == date(2026, 11, 3)
@@ -358,7 +358,11 @@ def test_edit_subscription_plan_change_starts_at_next_charge(tmp_path):
         session.add(subscription)
         session.commit()
         subscription = edit_subscription(
-            session, subscription.id, SubscriptionUpdate(billing_period="yearly"), date(2026, 3, 20)
+            session,
+            subscription.id,
+            SubscriptionUpdate(billing_period="yearly"),
+            date(2026, 3, 20),
+            user_id=1,
         )
     assert subscription.start_date == date(2026, 4, 15)
     assert subscription.next_charge_date == date(2026, 4, 15)
