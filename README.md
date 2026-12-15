@@ -498,6 +498,15 @@ Reload the page; the data comes from the API, not the browser. Alternatively, ca
 
 Automated tests: [`backend/tests`](backend/tests) (`111 passed`, `pytest`).
 
+Screenshots:
+
+- [Dashboard cards before adding](docs/screenshots/dashboard-before-cards.png)
+- [Dashboard list before adding](docs/screenshots/dashboard-before-list.png)
+- [Add subscription form](docs/screenshots/add-form.png)
+- [Price validation error](docs/screenshots/price-error.png)
+- [Successful add, cards](docs/screenshots/add-success-cards.png)
+- [Successful add, list](docs/screenshots/add-success-list.png)
+
 ### Security: protected action
 
 **Action:** Deleting a subscription with `DELETE /subscriptions/{id}`.
@@ -513,9 +522,11 @@ is not protection.
 
 | Case | Request through the frontend proxy | Matching test in `backend/tests/test_access_control.py` |
 |---|---|---|
-| Allowed: Mohamed deletes his own subscription; `204 No Content` | `TOKEN=$(curl -sS -X POST http://127.0.0.1:3000/api/login -H 'Content-Type: application/json' -d '{"username":"mohamed","password":"PayallDemo!2026"}' \| python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') && curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/1 -H "Authorization: Bearer $TOKEN"` | `test_mohamed_can_delete_owned_subscription` |
+| Allowed: Mohamed deletes his own subscription 3; `204 No Content` | `TOKEN=$(curl -sS -X POST http://127.0.0.1:3000/api/login -H 'Content-Type: application/json' -d '{"username":"mohamed","password":"PayallDemo!2026"}' \| python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') && curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/3 -H "Authorization: Bearer $TOKEN"` | `test_mohamed_can_delete_owned_subscription` |
 | Missing credentials: no token; `401 authentication_required` | `curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/1` | `test_routes_require_login` |
 | Denied: Hoi tries to delete Mohamed's subscription 1; `404`, Mohamed's data unchanged | `TOKEN=$(curl -sS -X POST http://127.0.0.1:3000/api/login -H 'Content-Type: application/json' -d '{"username":"hoi","password":"PayallDemo!2026"}' \| python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') && curl -i -X DELETE http://127.0.0.1:3000/api/subscriptions/1 -H "Authorization: Bearer $TOKEN"` | `test_hoi_cannot_access_or_change_mohameds_subscription` |
+
+Run the rows in order on a fresh database; afterwards, as Mohamed, GET /api/subscriptions still lists subscription 1, which shows the denied request changed nothing.
 
 Run all tests with `cd backend && pytest`.
 
@@ -528,15 +539,6 @@ local run uses HTTP; deployment needs HTTPS. Expired tokens are not cleaned up.
 `GET /subscriptions` and `GET /notifications` still record due autopay payments, a
 state change during a read kept as a mock for a nightly job. Account deletion is
 permanent (Swiss/EU right to erasure); there is no undo.
-
-Screenshots:
-
-- [Dashboard cards before adding](docs/screenshots/dashboard-before-cards.png)
-- [Dashboard list before adding](docs/screenshots/dashboard-before-list.png)
-- [Add subscription form](docs/screenshots/add-form.png)
-- [Price validation error](docs/screenshots/price-error.png)
-- [Successful add, cards](docs/screenshots/add-success-cards.png)
-- [Successful add, list](docs/screenshots/add-success-list.png)
 
 ### Progress and questions for coaching
 
