@@ -49,6 +49,54 @@ def test_catalog_subscription_uses_catalog_defaults(tmp_path):
     assert body["price"] == 18.9
     assert body["billing_period"] == "monthly"
     assert body["is_custom"] is False
+    assert body["catalog_id"] == 1
+    assert body["category_id"] == 1
+
+
+def test_catalog_subscription_accepts_name_and_category_overrides(tmp_path):
+    with client_for(tmp_path / "payall.sqlite") as client:
+        catalog = next(item for item in client.get("/catalog").json() if item["name"] == "Spotify")
+        other_category = next(item for item in client.get("/categories").json() if item["name"] == "Other")
+        response = client.post(
+            "/subscriptions",
+            json={
+                "catalog_id": catalog["id"],
+                "service": "Spotify Family",
+                "category_id": other_category["id"],
+                "start_date": "2026-01-15",
+                "auto_pay": False,
+            },
+        )
+        subscription_id = response.json()["id"]
+        saved = client.get(f"/subscriptions/{subscription_id}")
+
+    assert response.status_code == 201
+    assert response.json()["service"] == "Spotify Family"
+    assert response.json()["category"] == "Other"
+    assert response.json()["category_id"] == other_category["id"]
+    assert response.json()["catalog_id"] == catalog["id"]
+    assert saved.status_code == 200
+    assert saved.json()["service"] == "Spotify Family"
+    assert saved.json()["category"] == "Other"
+    assert saved.json()["category_id"] == other_category["id"]
+    assert saved.json()["catalog_id"] == catalog["id"]
+
+
+def test_catalog_subscription_rejects_name_over_100_characters(tmp_path):
+    with client_for(tmp_path / "payall.sqlite") as client:
+        response = client.post(
+            "/subscriptions",
+            json={
+                "catalog_id": 10,
+                "service": "S" * 101,
+                "start_date": "2026-01-15",
+                "auto_pay": False,
+            },
+        )
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "service_name_too_long"
+    assert response.json()["field"] == "service"
 
 
 def test_catalog_subscription_keeps_user_price_without_changing_catalog(tmp_path):

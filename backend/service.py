@@ -267,7 +267,11 @@ def create_subscription(
         details = session.get(Subscription, payload.catalog_id)
         if details is None:
             raise PayallError("catalog_item_not_found", "catalog_id")
-        service = payload.service.strip() if payload.service else details.name
+        service = (payload.service or "").strip()
+        if service and len(service) > 100:
+            raise PayallError("service_name_too_long", "service")
+        if not service:
+            service = details.name
         category_id = payload.category_id if payload.category_id is not None else details.category_id
         price = payload.price if payload.price is not None else from_rappen(details.default_price_rappen)
         billing_period = payload.billing_period or details.billing_period

@@ -1275,6 +1275,7 @@
                   id="form-service"
                   type="text"
                   required
+                  maxlength="100"
                   placeholder="e.g., Netflix"
                   oninput="renderDuplicateSubscriptionWarning()"
                   class="w-full px-3.5 py-2.5 bg-alabaster border border-obsidian/15 rounded-lg text-xs text-obsidian focus:outline-none focus:border-gold"
@@ -2512,25 +2513,17 @@
           showToast(`${service} updated`);
         } else {
           const payload = {
+            service,
+            category_id,
+            price,
+            currency,
+            billing_period,
             start_date,
             auto_pay,
             notification_enabled
           };
           if (catalogId) {
-            Object.assign(payload, {
-              catalog_id: Number(catalogId),
-              price,
-              currency,
-              billing_period
-            });
-          } else {
-            Object.assign(payload, {
-              service,
-              category_id,
-              price,
-              currency,
-              billing_period
-            });
+            payload.catalog_id = Number(catalogId);
           }
           await ApiService.createSubscription(payload);
           showToast(`${service} added to PayAll`);
