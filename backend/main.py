@@ -19,6 +19,9 @@ from models import (
     LoginInput,
     LoginOutput,
     MeOutput,
+    CurrentUserOutput,
+    PasswordChangeInput,
+    PasswordInput,
     SignupInput,
     SubscriptionInput,
     SubscriptionList,
@@ -34,8 +37,12 @@ from models import (
 from auth import (
     AuthenticationError,
     LoginAttempts,
+    active_session_count,
+    change_password,
+    delete_account,
     login,
     logout,
+    logout_other_sessions,
     register,
     user_from_authorization,
 )
@@ -116,7 +123,7 @@ def create_app(
 
     @app.get(
         "/me",
-        response_model=MeOutput,
+        response_model=CurrentUserOutput,
         tags=["Authentication"],
         operation_id="getCurrentUser",
         summary="Get the current user",
@@ -125,8 +132,76 @@ def create_app(
             422: {"model": Error, "description": "Invalid input"},
         },
     )
-    def get_me(current_user: CurrentUser):
-        return current_user
+    def get_me(session: DatabaseSession, current_user: CurrentUser):
+        return {
+            "id": current_user.id,
+            "name": current_user.name,
+            "username": current_user.username,
+            "active_sessions": active_session_count(session, current_user.id),
+        }
+
+    @app.post(
+        "/me/password",
+        status_code=204,
+        tags=["Authentication"],
+        operation_id="changePassword",
+        summary="Change the current user's password",
+        responses={
+            401: {"model": Error, "description": "Authentication required"},
+            403: {"model": Error, "description": "Current password is incorrect"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def post_change_password(
+        payload: PasswordChangeInput,
+        session: DatabaseSession,
+        current_user: CurrentUser,
+        authorization: Annotated[str | None, Header()] = None,
+    ):
+        change_password(
+            session,
+            current_user,
+            authorization,
+            payload.current_password,
+            payload.new_password,
+        )
+
+    @app.post(
+        "/me/logout-others",
+        tags=["Authentication"],
+        operation_id="logoutOtherSessions",
+        summary="Sign out all other sessions",
+        responses={
+            401: {"model": Error, "description": "Authentication required"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def post_logout_other_sessions(
+        session: DatabaseSession,
+        current_user: CurrentUser,
+        authorization: Annotated[str | None, Header()] = None,
+    ):
+        logout_other_sessions(session, current_user.id, authorization)
+        return {"active_sessions": active_session_count(session, current_user.id)}
+
+    @app.delete(
+        "/me",
+        status_code=204,
+        tags=["Authentication"],
+        operation_id="deleteAccount",
+        summary="Permanently delete the current user's account",
+        responses={
+            401: {"model": Error, "description": "Authentication required"},
+            403: {"model": Error, "description": "Password is incorrect"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def delete_current_account(
+        payload: PasswordInput,
+        session: DatabaseSession,
+        current_user: CurrentUser,
+    ):
+        delete_account(session, current_user, payload.password)
 
     @app.exception_handler(PayallError)
     async def payall_error_handler(_request: Request, error: PayallError):

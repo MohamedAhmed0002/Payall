@@ -41,7 +41,7 @@ def test_signup_can_sign_in_and_returns_only_public_user_data(tmp_path):
         subscriptions = client.get("/subscriptions", headers=headers)
 
     assert me.status_code == 200
-    assert me.json() == user
+    assert me.json() == {**user, "active_sessions": 1}
     assert subscriptions.status_code == 200
     assert subscriptions.json()["subscriptions"] == []
 

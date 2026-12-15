@@ -123,11 +123,15 @@
     const loginForm = document.getElementById('login-form');
     const loginError = document.getElementById('login-error');
     const registeredInfo = document.getElementById('registered-info');
+    const query = new URLSearchParams(window.location.search);
 
     if (sessionStorage.getItem(TOKEN_STORAGE_KEY)) {
       window.location.replace('/');
     }
-    if (new URLSearchParams(window.location.search).get('registered') === '1') {
+    if (query.get('deleted') === '1') {
+      registeredInfo.textContent = 'Your account was deleted.';
+      registeredInfo.hidden = false;
+    } else if (query.get('registered') === '1') {
       registeredInfo.textContent = 'Account created. Please sign in.';
       registeredInfo.hidden = false;
     }

@@ -24,6 +24,8 @@ API_ROUTES = {
         re.compile(r"^/login$"),
         re.compile(r"^/signup$"),
         re.compile(r"^/logout$"),
+        re.compile(r"^/me/password$"),
+        re.compile(r"^/me/logout-others$"),
         re.compile(r"^/subscriptions$"),
         re.compile(r"^/subscriptions/\d+/(payments|cancel)$"),
         re.compile(r"^/notifications/\d+/dismiss$"),
@@ -33,6 +35,7 @@ API_ROUTES = {
         re.compile(r"^/settings$"),
     ),
     "DELETE": (
+        re.compile(r"^/me$"),
         re.compile(r"^/subscriptions/\d+$"),
     ),
 }

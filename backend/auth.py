@@ -10,11 +10,12 @@ import time
 
 from pwdlib import PasswordHash
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from errors import PayallError
-from models import AuthToken, SignupInput, User
+from models import AuthToken, Payment, SignupInput, User, UserSubscription
 
 
 TOKEN_LIFETIME = timedelta(hours=12)
@@ -52,6 +53,12 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
+def validate_password(password: str, field: str = "password") -> None:
+    """Enforce the password length rule used by signup and password changes."""
+    if not 15 <= len(password) <= 128:
+        raise PayallError("invalid_password", field)
+
+
 def register(session: Session, payload: SignupInput) -> User:
     """Validate and create an account without starting a login session."""
     name = payload.name.strip()
@@ -69,8 +76,7 @@ def register(session: Session, payload: SignupInput) -> User:
         raise PayallError("invalid_email", "email")
     if re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", username) is None:
         raise PayallError("invalid_username", "username")
-    if not 15 <= len(payload.password) <= 128:
-        raise PayallError("invalid_password", "password")
+    validate_password(payload.password)
 
     if session.exec(select(User).where(User.username == username)).first() is not None:
         raise PayallError("username_taken", "username", status=409)
@@ -187,6 +193,84 @@ def user_from_authorization(session: Session, authorization: str | None) -> User
     if user is None:
         raise AuthenticationError()
     return user
+
+
+def active_session_count(session: Session, user_id: int) -> int:
+    """Count unrevoked, unexpired tokens for one user."""
+    now = utc_now()
+    tokens = session.exec(
+        select(AuthToken).where(
+            AuthToken.user_id == user_id,
+            AuthToken.revoked_at.is_(None),
+        )
+    ).all()
+    return sum(_as_utc(token.expires_at) > now for token in tokens)
+
+
+def _current_token_hash(authorization: str | None) -> str:
+    _, _, raw_token = (authorization or "").partition(" ")
+    return _token_hash(raw_token)
+
+
+def _revoke_other_tokens(
+    session: Session,
+    user_id: int,
+    authorization: str | None,
+) -> None:
+    current_hash = _current_token_hash(authorization)
+    revoked_at = utc_now()
+    tokens = session.exec(
+        select(AuthToken).where(AuthToken.user_id == user_id)
+    ).all()
+    for token in tokens:
+        if token.token_hash != current_hash and token.revoked_at is None:
+            token.revoked_at = revoked_at
+            session.add(token)
+    session.commit()
+
+
+def change_password(
+    session: Session,
+    user: User,
+    authorization: str | None,
+    current_password: str,
+    new_password: str,
+) -> None:
+    """Change a user's password and invalidate every other session."""
+    if not verify_password(current_password, user.password_hash):
+        raise PayallError("wrong_password", "current_password", status=403)
+    validate_password(new_password, "new_password")
+
+    user.password_hash = hash_password(new_password)
+    session.add(user)
+    _revoke_other_tokens(session, user.id, authorization)
+
+
+def logout_other_sessions(
+    session: Session,
+    user_id: int,
+    authorization: str | None,
+) -> None:
+    """Revoke every token except the one used by this request."""
+    _revoke_other_tokens(session, user_id, authorization)
+
+
+def delete_account(session: Session, user: User, password: str) -> None:
+    """Delete an account and its private data in one ordered transaction."""
+    if not verify_password(password, user.password_hash):
+        raise PayallError("wrong_password", "password", status=403)
+
+    session.exec(
+        delete(Payment).where(
+            Payment.subscription_id.in_(
+                select(UserSubscription.id).where(UserSubscription.user_id == user.id)
+            )
+        )
+    )
+    session.exec(delete(UserSubscription).where(UserSubscription.user_id == user.id))
+    session.exec(delete(AuthToken).where(AuthToken.user_id == user.id))
+    session.exec(delete(User).where(User.id == user.id))
+    session.commit()
 
 
 def logout(session: Session, authorization: str | None) -> None:

@@ -423,7 +423,7 @@
 
       <!-- Classic Executive Search Bar -->
       <div class="flex items-center gap-4">
-        <div class="relative hidden sm:flex items-center">
+        <div class="relative hidden lg:flex items-center">
           <svg class="w-3.5 h-3.5 text-stone absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z"/>
           </svg>
@@ -435,11 +435,11 @@
             class="pl-9 pr-4 py-2 bg-white/80 border border-obsidian/15 rounded-full text-xs text-obsidian placeholder-stone focus:outline-none focus:border-gold w-52 lg:w-64 transition-all"
           />
             </div>
-        <span id="current-user-name" class="font-sans text-xs text-stone"></span>
+        <span id="current-user-name" class="hidden font-sans text-xs text-stone lg:inline"></span>
         <button
           type="button"
           onclick="handleLogout()"
-          class="btn-sweep-light px-4 py-2 rounded-full font-mono text-[10px] uppercase tracking-wider"
+          class="btn-sweep-light whitespace-nowrap shrink-0 px-4 py-2 rounded-full font-mono text-[10px] uppercase tracking-wider"
         >
           Sign out
         </button>
@@ -939,7 +939,7 @@
             <p class="text-xs sm:text-sm text-stone mt-1">Protect your account, manage access, and export your subscription data.</p>
           </div>
 
-          <!-- 2x2 Security Grid -->
+          <!-- Security settings grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
             
             <!-- 1. Change Password -->
@@ -949,18 +949,18 @@
                 <p class="text-xs text-stone mt-1 mb-4">Update your workspace password to keep your subscription tracking secure.</p>
               </div>
               <div>
-                                <button
+                <button
                   type="button"
-                  disabled
-                  aria-disabled="true"
-                  class="w-full text-left px-4 py-2.5 bg-white border border-obsidian/15 rounded-xl text-xs font-semibold text-stone flex items-center justify-between opacity-60 cursor-not-allowed"
+                  onclick="togglePasswordModal()"
+                  class="w-full text-left px-4 py-2.5 bg-white border border-obsidian/15 hover:border-gold rounded-xl text-xs font-semibold text-obsidian flex items-center justify-between transition-colors"
                 >
-                  <span>Available after login</span>
+                  <span>Change password</span>
                   <svg class="w-3.5 h-3.5 text-stone" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                 </button>
                 <div id="password-inline-box" class="hidden mt-3 pt-3 border-t border-obsidian/10 space-y-2.5">
                   <input id="current-pwd-input" type="password" placeholder="Current password" class="w-full px-3 py-2 bg-white border border-obsidian/15 rounded-lg text-xs text-obsidian focus:outline-none focus:border-gold" />
-                  <input id="new-pwd-input" type="password" placeholder="New password (min. 8 chars)" class="w-full px-3 py-2 bg-white border border-obsidian/15 rounded-lg text-xs text-obsidian focus:outline-none focus:border-gold" />
+                  <input id="new-pwd-input" type="password" placeholder="New password (15–128 characters)" class="w-full px-3 py-2 bg-white border border-obsidian/15 rounded-lg text-xs text-obsidian focus:outline-none focus:border-gold" />
+                  <input id="repeat-new-pwd-input" type="password" placeholder="Repeat new password" class="w-full px-3 py-2 bg-white border border-obsidian/15 rounded-lg text-xs text-obsidian focus:outline-none focus:border-gold" />
                   <div class="flex justify-end gap-2">
                     <button type="button" onclick="togglePasswordModal()" class="px-3 py-1.5 rounded-lg border border-obsidian/15 text-[11px] font-mono uppercase text-stone hover:text-obsidian">Cancel</button>
                     <button type="button" onclick="handlePasswordUpdate()" class="px-3.5 py-1.5 rounded-lg bg-obsidian text-white hover:text-gold-light text-[11px] font-mono uppercase">Update</button>
@@ -969,41 +969,22 @@
               </div>
             </div>
 
-            <!-- 2. Two-Factor Authentication -->
-            <div class="bg-alabaster border border-obsidian/10 rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <h4 class="text-sm font-bold text-obsidian">Two-factor authentication</h4>
-                <p class="text-xs text-stone mt-1 mb-4">Add a second verification step when you sign in to PayAll.</p>
-              </div>
-                            <button
-                type="button"
-                id="btn-toggle-2fa"
-                disabled
-                aria-disabled="true"
-                class="w-full text-left px-4 py-2.5 bg-white border border-obsidian/15 rounded-xl text-xs font-semibold text-stone flex items-center justify-between opacity-60 cursor-not-allowed"
-              >
-                <span id="label-2fa-status">Available after login</span>
-                <span id="badge-2fa-pill" class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-obsidian/5 text-stone">Login required</span>
-              </button>
-            </div>
-
-            <!-- 3. Active Sessions -->
+            <!-- Active Sessions -->
             <div class="bg-alabaster border border-obsidian/10 rounded-2xl p-5 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between">
                   <h4 class="text-sm font-bold text-obsidian">Active sessions</h4>
-                  <span id="active-sessions-count" class="font-mono text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">2 devices active</span>
+                  <span id="active-sessions-count" class="font-mono text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">1 device active</span>
                 </div>
                 <p class="text-xs text-stone mt-1 mb-4">Review devices signed in to your workspace and sign out other devices if needed.</p>
               </div>
-                            <button
+              <button
                 type="button"
                 id="btn-signout-sessions"
-                disabled
-                aria-disabled="true"
-                class="w-full text-left px-4 py-2.5 bg-white border border-obsidian/15 rounded-xl text-xs font-semibold text-stone flex items-center justify-between opacity-60 cursor-not-allowed"
+                onclick="signOutOtherDevices()"
+                class="w-full text-left px-4 py-2.5 bg-white border border-obsidian/15 hover:border-gold rounded-xl text-xs font-semibold text-obsidian flex items-center justify-between transition-colors"
               >
-                <span id="signout-sessions-label">Available after login</span>
+                <span id="signout-sessions-label">Sign out other devices</span>
                 <svg class="w-3.5 h-3.5 text-stone" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
               </button>
             </div>
@@ -1029,14 +1010,13 @@
           <!-- Delete Account Danger Zone Box -->
           <div class="rounded-2xl bg-red-50/70 border border-red-200 p-5">
             <h4 class="text-sm font-bold text-red-800">Delete account</h4>
-            <p class="text-xs text-red-700 mt-1 mb-4">Permanently delete your PayAll workspace, subscriptions, and renewal reminders. This action cannot be undone.</p>
-                        <button
+            <p class="text-xs text-red-700 mt-1 mb-4">This permanently deletes your account, subscriptions, payment history and reminders. This cannot be undone.</p>
+            <button
               type="button"
-              disabled
-              aria-disabled="true"
-              class="w-full py-2.5 px-4 rounded-xl bg-red-300 text-red-900 font-sans text-xs font-semibold text-left flex items-center justify-between opacity-60 cursor-not-allowed"
+              onclick="openDeleteAccountModal()"
+              class="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-sans text-xs font-semibold text-left flex items-center justify-between transition-colors"
             >
-              <span>Available after login</span>
+              <span>Delete account</span>
               <span class="font-mono text-[10px] uppercase tracking-widest opacity-90">Permanent Action</span>
             </button>
           </div>
@@ -1464,15 +1444,15 @@
         <button type="button" onclick="closeDeleteAccountModal()" class="text-stone hover:text-obsidian">✕</button>
       </div>
       <h4 class="atelier-headline text-2xl text-obsidian">DELETE WORKSPACE ACCOUNT?</h4>
-      <p class="text-xs text-stone leading-relaxed">
-        This will clear all active subscriptions from your PayAll workspace. Type <strong class="text-obsidian font-mono">DELETE</strong> below to confirm.
-      </p>
+      <p class="text-xs text-stone leading-relaxed">This permanently deletes your account, subscriptions, payment history and reminders. This cannot be undone.</p>
+      <label for="confirm-delete-input" class="block text-xs font-semibold text-obsidian">Enter your password to confirm</label>
       <input
         id="confirm-delete-input"
-        type="text"
-        placeholder="Type DELETE to confirm"
-        class="w-full px-3.5 py-2.5 bg-alabaster border border-obsidian/20 rounded-lg font-mono text-xs text-obsidian focus:outline-none focus:border-red-600"
+        type="password"
+        autocomplete="current-password"
+        class="w-full px-3.5 py-2.5 bg-alabaster border border-obsidian/20 rounded-lg text-xs text-obsidian focus:outline-none focus:border-red-600"
       />
+      <p id="delete-account-error" class="hidden text-xs text-red-700" role="alert"></p>
       <div class="flex justify-end gap-3 pt-2">
         <button type="button" onclick="closeDeleteAccountModal()" class="px-4 py-2 rounded-lg border border-obsidian/15 text-xs font-semibold text-obsidian">Cancel</button>
         <button type="button" onclick="confirmDeleteAccount()" class="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">Permanently Delete</button>
@@ -1668,6 +1648,24 @@
         return this.request('/me');
       },
 
+      changePassword(payload) {
+        return this.request('/me/password', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
+
+      logoutOtherSessions() {
+        return this.request('/me/logout-others', { method: 'POST' });
+      },
+
+      deleteAccount(payload) {
+        return this.request('/me', {
+          method: 'DELETE',
+          body: JSON.stringify(payload)
+        });
+      },
+
       createSubscription(payload) {
         return this.request('/subscriptions', {
           method: 'POST',
@@ -1775,8 +1773,23 @@
       try {
         const user = await ApiService.getMe();
         document.getElementById('current-user-name').textContent = user.name;
+        updateActiveSessionsBadge(user.active_sessions);
       } catch (error) {
         console.warn('Could not load current user:', error);
+      }
+    }
+
+    function updateActiveSessionsBadge(count) {
+      document.getElementById('active-sessions-count').textContent =
+        `${count} ${count === 1 ? 'device' : 'devices'} active`;
+    }
+
+    async function refreshActiveSessions() {
+      try {
+        const user = await ApiService.getMe();
+        updateActiveSessionsBadge(user.active_sessions);
+      } catch (error) {
+        console.warn('Could not refresh active sessions:', error);
       }
     }
 
@@ -2584,42 +2597,38 @@
       box.classList.toggle('hidden');
     }
 
-    function handlePasswordUpdate() {
-      const newPwd = document.getElementById('new-pwd-input').value;
-      if (!newPwd || newPwd.length < 8) {
-        showToast('New password must be at least 8 characters', true);
+    async function handlePasswordUpdate() {
+      const currentPassword = document.getElementById('current-pwd-input').value;
+      const newPassword = document.getElementById('new-pwd-input').value;
+      const repeatedPassword = document.getElementById('repeat-new-pwd-input').value;
+      if (newPassword !== repeatedPassword) {
+        showToast('The new passwords do not match.', true);
         return;
       }
-      document.getElementById('current-pwd-input').value = '';
-      document.getElementById('new-pwd-input').value = '';
-      document.getElementById('password-inline-box').classList.add('hidden');
-      showToast('Workspace password updated');
-    }
-
-    let twoFactorEnabled = false;
-    function toggleTwoFactorAuth() {
-      twoFactorEnabled = !twoFactorEnabled;
-      const label = document.getElementById('label-2fa-status');
-      const pill = document.getElementById('badge-2fa-pill');
-      if (twoFactorEnabled) {
-        label.textContent = 'Enabled (Authenticator App)';
-        label.className = 'text-emerald-800 font-bold';
-        pill.textContent = '. Enabled';
-        pill.className = 'font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200';
-        showToast('Two-factor authentication enabled');
-      } else {
-        label.textContent = 'Off';
-        label.className = 'text-obsidian font-semibold';
-        pill.textContent = 'Click to enable';
-        pill.className = 'font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-obsidian/5 text-stone';
-        showToast('Two-factor authentication turned off');
+      try {
+        await ApiService.changePassword({
+          current_password: currentPassword,
+          new_password: newPassword
+        });
+        document.getElementById('current-pwd-input').value = '';
+        document.getElementById('new-pwd-input').value = '';
+        document.getElementById('repeat-new-pwd-input').value = '';
+        document.getElementById('password-inline-box').classList.add('hidden');
+        showToast('Password changed. Other devices were signed out.');
+        await refreshActiveSessions();
+      } catch (error) {
+        showToast(error.message, true);
       }
     }
 
-    function signOutOtherDevices() {
-      document.getElementById('active-sessions-count').textContent = '1 device active (This browser)';
-      document.getElementById('signout-sessions-label').textContent = 'All other devices signed out';
-      showToast('Signed out of all other sessions');
+    async function signOutOtherDevices() {
+      try {
+        const result = await ApiService.logoutOtherSessions();
+        updateActiveSessionsBadge(result.active_sessions);
+        showToast('Signed out of all other sessions');
+      } catch (error) {
+        showToast(error.message, true);
+      }
     }
 
     function exportSubscriptionsCSV() {
@@ -2651,6 +2660,9 @@
 
     function openDeleteAccountModal() {
       document.getElementById('confirm-delete-input').value = '';
+      const error = document.getElementById('delete-account-error');
+      error.textContent = '';
+      error.classList.add('hidden');
       document.getElementById('delete-account-modal').classList.remove('hidden');
     }
 
@@ -2658,15 +2670,19 @@
       document.getElementById('delete-account-modal').classList.add('hidden');
     }
 
-    function confirmDeleteAccount() {
-      const val = document.getElementById('confirm-delete-input').value.trim().toUpperCase();
-      if (val !== 'DELETE') {
-        showToast('Please type DELETE to confirm', true);
-        return;
+    async function confirmDeleteAccount() {
+      const password = document.getElementById('confirm-delete-input').value;
+      const error = document.getElementById('delete-account-error');
+      error.textContent = '';
+      error.classList.add('hidden');
+      try {
+        await ApiService.deleteAccount({ password });
+        sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+        window.location.replace('/login?deleted=1');
+      } catch (err) {
+        error.textContent = err.message;
+        error.classList.remove('hidden');
       }
-      closeDeleteAccountModal();
-      switchMainView('dashboard');
-      showToast('Account deletion confirmed');
     }
 
     // =========================================================================

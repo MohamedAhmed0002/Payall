@@ -229,10 +229,27 @@ class SignupInput(BaseModel):
     password: str
 
 
+class PasswordChangeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str
+    new_password: str
+
+
+class PasswordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str
+
+
 class MeOutput(BaseModel):
     id: int
     name: str
     username: str
+
+
+class CurrentUserOutput(MeOutput):
+    active_sessions: int
 
 
 class AuthenticatedUser(BaseModel):

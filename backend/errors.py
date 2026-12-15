@@ -9,6 +9,7 @@ class PayallError(Exception):
 PAYALL_ERROR_MESSAGES = {
     "authentication_required": "Sign in is required.",
     "invalid_credentials": "Username or password is incorrect.",
+    "wrong_password": "The password is incorrect.",
     "too_many_attempts": "Too many failed attempts. Please wait one minute and try again.",
     "invalid_name": "Name must be 1-60 characters.",
     "invalid_email": "Enter a valid email address.",
