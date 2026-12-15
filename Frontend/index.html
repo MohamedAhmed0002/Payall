@@ -435,6 +435,7 @@
             class="pl-9 pr-4 py-2 bg-white/80 border border-obsidian/15 rounded-full text-xs text-obsidian placeholder-stone focus:outline-none focus:border-gold w-52 lg:w-64 transition-all"
           />
             </div>
+        <span id="current-user-name" class="font-sans text-xs text-stone"></span>
         <button
           type="button"
           onclick="handleLogout()"
@@ -1489,6 +1490,11 @@
   <!-- APPLICATION JAVASCRIPT (Pure /api/... Calls, Zero JS Math)            -->
   <!-- ===================================================================== -->
   <script>
+    const ACCESS_TOKEN_KEY = 'payall-access-token';
+    if (!sessionStorage.getItem(ACCESS_TOKEN_KEY)) {
+      window.location.replace('/login');
+    }
+
     // =========================================================================
     // 1. BRAND SVG LOGOS & POPULAR SERVICE PRESETS (UI Presets Only)
     // =========================================================================
@@ -1604,7 +1610,6 @@
     // =========================================================================
     // 3. API CLIENT (Always calls /api/..., never 127.0.0.1:8000 directly)
     // =========================================================================
-    const ACCESS_TOKEN_KEY = 'payall-access-token';
     const ApiService = {
       async request(path, options = {}) {
         let response;
@@ -1657,6 +1662,10 @@
         }
         const qs = params.toString();
         return this.request(`/subscriptions${qs ? '?' + qs : ''}`);
+      },
+
+      getMe() {
+        return this.request('/me');
       },
 
       createSubscription(payload) {
@@ -1760,6 +1769,15 @@
       return String(value ?? '').replace(/[&<>"']/g, char => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[char]));
+    }
+
+    async function loadCurrentUser() {
+      try {
+        const user = await ApiService.getMe();
+        document.getElementById('current-user-name').textContent = user.name;
+      } catch (error) {
+        console.warn('Could not load current user:', error);
+      }
     }
 
     async function loadDashboardSubscriptions() {
@@ -2715,7 +2733,11 @@
     // 9. SCROLL & INITIALIZATION
     // =========================================================================
     window.addEventListener('DOMContentLoaded', async () => {
-      await Promise.all([loadCategoriesIntoForm(), loadCatalogIntoForm()]);
+      await Promise.all([
+        loadCurrentUser(),
+        loadCategoriesIntoForm(),
+        loadCatalogIntoForm()
+      ]);
       await loadDashboardSubscriptions();
 
       const navbar = document.getElementById('main-navbar');

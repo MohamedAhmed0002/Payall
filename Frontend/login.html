@@ -70,6 +70,9 @@
     .demo { margin-top: 24px; padding: 14px; border: 1px solid rgba(245,158,11,.25); border-radius: 10px; color: #cbd3df; background: rgba(245,158,11,.07); font-size: 12px; }
     .demo strong { display: block; margin-bottom: 3px; color: #fcd98a; }
     .error { margin-top: 16px; padding: 12px 14px; border: 1px solid rgba(248,113,113,.4); border-radius: 10px; color: #fecaca; background: rgba(127,29,29,.22); font-size: 13px; }
+    .success { margin-bottom: 16px; padding: 12px 14px; border: 1px solid rgba(74,222,128,.4); border-radius: 10px; color: #bbf7d0; background: rgba(20,83,45,.28); font-size: 13px; }
+    .account-link { display: block; margin-top: 18px; color: #fcd98a; text-align: center; font-size: 13px; }
+    .account-link:hover { color: #fbbf24; }
     .submit:disabled { opacity: .65; cursor: wait; }
     .footer { margin-top: 22px; color: #778296; text-align: center; font-size: 12px; }
 
@@ -98,6 +101,7 @@
     <section class="card" aria-labelledby="login-title">
       <h2 id="login-title">Welcome back</h2>
       <p class="card-copy">Sign in to manage your subscriptions.</p>
+      <div id="registered-info" class="success" role="status" hidden></div>
       <form id="login-form">
         <div id="login-error" class="error" role="alert" hidden></div>
         <label for="username">Username</label>
@@ -109,6 +113,7 @@
         </div>
         <button class="submit" type="submit">Sign in</button>
       </form>
+      <a class="account-link" href="/signup">No account yet? Create one</a>
       <div class="demo"><strong>Demo account</strong>Use the demo username and password provided for the presentation.</div>
       <div class="footer">Your subscriptions are available after signing in.</div>
     </section>
@@ -117,9 +122,14 @@
     const TOKEN_STORAGE_KEY = 'payall-access-token';
     const loginForm = document.getElementById('login-form');
     const loginError = document.getElementById('login-error');
+    const registeredInfo = document.getElementById('registered-info');
 
     if (sessionStorage.getItem(TOKEN_STORAGE_KEY)) {
       window.location.replace('/');
+    }
+    if (new URLSearchParams(window.location.search).get('registered') === '1') {
+      registeredInfo.textContent = 'Account created. Please sign in.';
+      registeredInfo.hidden = false;
     }
 
     loginForm.addEventListener('submit', async (event) => {

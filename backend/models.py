@@ -220,6 +220,21 @@ class LoginInput(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class SignupInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    email: str
+    username: str
+    password: str
+
+
+class MeOutput(BaseModel):
+    id: int
+    name: str
+    username: str
+
+
 class AuthenticatedUser(BaseModel):
     id: int
     name: str

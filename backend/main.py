@@ -18,6 +18,8 @@ from models import (
     Error,
     LoginInput,
     LoginOutput,
+    MeOutput,
+    SignupInput,
     SubscriptionInput,
     SubscriptionList,
     SubscriptionOutput,
@@ -34,6 +36,7 @@ from auth import (
     LoginAttempts,
     login,
     logout,
+    register,
     user_from_authorization,
 )
 from service import (
@@ -95,6 +98,35 @@ def create_app(
         return user_from_authorization(session, authorization)
 
     CurrentUser = Annotated[User, Depends(get_current_user)]
+
+    @app.post(
+        "/signup",
+        response_model=MeOutput,
+        status_code=201,
+        tags=["Authentication"],
+        operation_id="signup",
+        summary="Create an account",
+        responses={
+            409: {"model": Error, "description": "Username or email is already used"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def post_signup(payload: SignupInput, session: DatabaseSession):
+        return register(session, payload)
+
+    @app.get(
+        "/me",
+        response_model=MeOutput,
+        tags=["Authentication"],
+        operation_id="getCurrentUser",
+        summary="Get the current user",
+        responses={
+            401: {"model": Error, "description": "Authentication required"},
+            422: {"model": Error, "description": "Invalid input"},
+        },
+    )
+    def get_me(current_user: CurrentUser):
+        return current_user
 
     @app.exception_handler(PayallError)
     async def payall_error_handler(_request: Request, error: PayallError):

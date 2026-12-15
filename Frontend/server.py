@@ -13,6 +13,7 @@ TAILWIND_CSS_PATH = Path(__file__).resolve().parent / "static" / "tailwind.css"
 API_ROUTES = {
     "GET": (
         re.compile(r"^/subscriptions$"),
+        re.compile(r"^/me$"),
         re.compile(r"^/categories$"),
         re.compile(r"^/catalog$"),
         re.compile(r"^/notifications$"),
@@ -21,6 +22,7 @@ API_ROUTES = {
     ),
     "POST": (
         re.compile(r"^/login$"),
+        re.compile(r"^/signup$"),
         re.compile(r"^/logout$"),
         re.compile(r"^/subscriptions$"),
         re.compile(r"^/subscriptions/\d+/(payments|cancel)$"),
@@ -119,9 +121,11 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.api_route() is not None:
             self.proxy_to_backend()
-        elif urlsplit(self.path).path in ("/", "/index.html", "/login"):
-            if urlsplit(self.path).path == "/login":
-                self.path = "/login-preview.html"
+        elif urlsplit(self.path).path in ("/", "/index.html", "/login", "/signup"):
+            parsed = urlsplit(self.path)
+            page = {"/login": "/login.html", "/signup": "/signup.html"}.get(parsed.path)
+            if page is not None:
+                self.path = page + (f"?{parsed.query}" if parsed.query else "")
             super().do_GET()
         elif urlsplit(self.path).path == "/static/tailwind.css":
             self.serve_tailwind_css()
@@ -129,9 +133,13 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             self.reject_request()
 
     def do_HEAD(self):
-        if urlsplit(self.path).path in ("/", "/index.html", "/login"):
+        parsed = urlsplit(self.path)
+        if parsed.path in ("/", "/index.html", "/login", "/signup"):
+            page = {"/login": "/login.html", "/signup": "/signup.html"}.get(parsed.path)
+            if page is not None:
+                self.path = page + (f"?{parsed.query}" if parsed.query else "")
             super().do_HEAD()
-        elif urlsplit(self.path).path == "/static/tailwind.css":
+        elif parsed.path == "/static/tailwind.css":
             self.serve_tailwind_css()
         else:
             self.reject_request()

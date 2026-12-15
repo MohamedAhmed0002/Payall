@@ -3,15 +3,18 @@
 from collections import OrderedDict
 from collections.abc import Callable
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 import time
 
 from pwdlib import PasswordHash
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from models import AuthToken, User
+from errors import PayallError
+from models import AuthToken, SignupInput, User
 
 
 TOKEN_LIFETIME = timedelta(hours=12)
@@ -47,6 +50,55 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return password_hash.verify(password, stored_hash)
     except (HashVerificationError, UnknownHashError, ValueError, TypeError):
         return False
+
+
+def register(session: Session, payload: SignupInput) -> User:
+    """Validate and create an account without starting a login session."""
+    name = payload.name.strip()
+    email = payload.email.strip().lower()
+    username = payload.username.strip().casefold()
+
+    if not 1 <= len(name) <= 60:
+        raise PayallError("invalid_name", "name")
+    email_parts = email.split("@")
+    if (
+        len(email) > 254
+        or len(email_parts) != 2
+        or "." not in email_parts[1]
+    ):
+        raise PayallError("invalid_email", "email")
+    if re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,31}", username) is None:
+        raise PayallError("invalid_username", "username")
+    if not 15 <= len(payload.password) <= 128:
+        raise PayallError("invalid_password", "password")
+
+    if session.exec(select(User).where(User.username == username)).first() is not None:
+        raise PayallError("username_taken", "username", status=409)
+    if session.exec(select(User).where(User.email == email)).first() is not None:
+        raise PayallError("email_taken", "email", status=409)
+
+    user = User(
+        name=name,
+        email=email,
+        username=username,
+        password_hash=hash_password(payload.password),
+        role="admin",
+        currency="CHF",
+        reminder_days=7,
+        created_at=utc_now(),
+    )
+    try:
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+    except IntegrityError:
+        session.rollback()
+        if session.exec(select(User).where(User.username == username)).first() is not None:
+            raise PayallError("username_taken", "username", status=409)
+        if session.exec(select(User).where(User.email == email)).first() is not None:
+            raise PayallError("email_taken", "email", status=409)
+        raise
+    return user
 
 
 class LoginAttempts:
