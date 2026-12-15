@@ -50,7 +50,7 @@ It contains the seeded demo user Mohamed, Netflix, SBB Halbtax, Spotify and a ca
 of about 58 Swiss services. To reset it, stop the app, delete `payall.sqlite`, and
 start again.
 
-Run the tests with `cd backend && pytest` (111 tests).
+Run the tests with `cd backend && pytest` (115 tests).
 
 ## Project overview
 
@@ -496,7 +496,7 @@ Reload the page; the data comes from the API, not the browser. Alternatively, ca
 | Reminders | `Turn off reminders`, then `No, keep it`, 13 Nov 2026 | Reminder disappears and subscription stays | As expected |
 | Access control | Logged in as Hoi, request Mohamed's subscription | `404 Not Found`; Mohamed's data is unchanged | Confirmed by the access-control tests; routes enforce ownership in the API. |
 
-Automated tests: [`backend/tests`](backend/tests) (`111 passed`, `pytest`).
+Automated tests: [`backend/tests`](backend/tests) (`115 passed`, `pytest`).
 
 Screenshots:
 
@@ -550,7 +550,7 @@ permanent (Swiss/EU right to erasure); there is no undo.
 - **Security work:** Argon2 password hashes, timing-resistant checks for unknown
   usernames, a login limit, 12-hour bearer tokens, per-user access control and account
   security actions are implemented. Two-factor authentication was removed from scope.
-- **Verification:** `cd backend && pytest` passes with `111 passed`; see
+- **Verification:** `cd backend && pytest` passes with `115 passed`; see
   [Security: protected action](#security-protected-action) for reproducible access checks.
 
 ## 4. Project management
@@ -590,7 +590,7 @@ Search this README for TODO <your name>.
 |---|---|---|
 | 1 – Design draft | Analysis, workflow, sketches, example JSON and proposed operations | Draft done, open questions listed above |
 | 2 – Contract and available implementation | OpenAPI contract, subscriptions, payments, settings, notifications, history, search and sort endpoints; pytest passes | Implemented and tested |
-| 3 – Integration | Dashboard, add-subscription workflow, authentication and account security connected to the API; trace, checks and screenshots in section 3 | Implemented; `111` backend tests pass |
+| 3 – Integration | Dashboard, add-subscription workflow, authentication and account security connected to the API; trace, checks and screenshots in section 3 | Implemented; `115` backend tests pass |
 
 ## 5. References and acknowledgements
 
