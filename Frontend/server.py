@@ -3,11 +3,13 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 import json
+import os
 import re
 from pathlib import Path
 
 BACKEND_URL = "http://127.0.0.1:8000"
-PORT = 3000
+PORT = int(os.environ.get("PORT", "3000"))
+HOST = "0.0.0.0" if os.environ.get("PAYALL_HOSTED") == "1" else "127.0.0.1"
 TAILWIND_CSS_PATH = Path(__file__).resolve().parent / "static" / "tailwind.css"
 
 API_ROUTES = {
@@ -158,6 +160,6 @@ class ProxyHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Frontend server running at http://127.0.0.1:{PORT}")
+    print(f"Frontend server running at http://{HOST}:{PORT}")
     print(f"Forwarding /api/... requests to {BACKEND_URL}")
-    HTTPServer(("127.0.0.1", PORT), ProxyHandler).serve_forever()
+    HTTPServer((HOST, PORT), ProxyHandler).serve_forever()
