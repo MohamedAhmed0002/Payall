@@ -1,3 +1,4 @@
+# Keep identical to backend/requirements.txt (Railway installs from this file).
 fastapi==0.143.0
 pydantic==2.14.0
 uvicorn==0.54.0

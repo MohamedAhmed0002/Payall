@@ -6,6 +6,10 @@ routes require a bearer token.
 
 **Getting started:** See the [backend setup guide](backend/README.md).
 
+**Live demo:** [https://payall-production-e81ed086.up.railway.app/login](https://payall-production-e81ed086.up.railway.app/login) (sign in with a demo account below; see [Deployment](#deployment)).
+
+**Presentation recording:** **[TODO Team]** add the link after recording (max. 20 minutes).
+
 ## How to run
 Requirements: Python 3.10+. Install once in a virtual environment:
 `pip install -r backend/requirements-test.txt` (see [backend/README.md](backend/README.md)
@@ -32,7 +36,7 @@ Port 8000 + `/docs` opens Swagger. The message that no browser could be opened i
 normal in Codespaces.
 Open the frontend at `/login`. To create a new account, open `/signup`. The four seeded
 accounts are fictional demo credentials in `backend/seed.json`, for local use only and
-to be removed before deployment. The database stores only password hashes:
+must be removed before real public use. The database stores only password hashes:
 
 | Team member | Username | Password |
 |---|---|---|
@@ -51,6 +55,46 @@ of about 58 Swiss services. To reset it, stop the app, delete `payall.sqlite`, a
 start again.
 
 Run the tests with `cd backend && pytest` (115 tests).
+
+## Deployment
+
+The [live demo](https://payall-production-e81ed086.up.railway.app/login) is hosted by
+Mohamed on Railway's Free plan. Checked 18 Dec 2026: open (the login page loads),
+complete (a subscription can be added), reject (a wrong password is rejected), and
+retain (data is still there after a restart). Another user cannot see the subscription.
+
+One Railway service runs both parts with `python start_all.py` (configured in
+`railway.json`). Railway builds from the root `requirements.txt` and `.python-version`
+(Python 3.12). Only the frontend server (`Frontend/server.py`) is public; it forwards
+`/api` to the backend at `127.0.0.1:8000` inside the same container. The backend and
+`/docs` are not reachable from outside. SQLite lives on a Railway volume mounted at
+`/data`, so data survives restarts and redeploys. The live database is separate from
+all local databases and was seeded from `backend/seed.json` on first start. Railway
+provides HTTPS automatically; local runs use HTTP.
+
+| Railway variable | Value | Purpose |
+|---|---|---|
+| `PAYALL_HOSTED` | `1` | Listen on `0.0.0.0` and do not open a browser |
+| `PORT` | `3000` | Public frontend port |
+| `PAYALL_DB` | `/data/payall.sqlite` | SQLite database file on the volume |
+| `PYTHONUNBUFFERED` | `1` | Show logs immediately |
+
+**Updating:** Push to `main` and Railway redeploys automatically. The volume keeps the
+data. If a change needs a fresh database (for example, new tables or seed data), Mohamed
+must delete `/data/payall.sqlite` on Railway once.
+
+**Why Railway:** Railway's Free plan includes a persistent volume for SQLite. Render's
+Free plan has no persistent disk. Vercel has a read-only filesystem.
+
+**Limitations:** The Free plan sleeps when idle, so the first request after a break can
+take a while; it has a monthly usage credit and one 0.5 GB volume. Demo accounts are
+fictional and their credentials are public in this repository; that is acceptable for a
+course demo, but they must be removed before real public use. The login limit resets
+when the app restarts or wakes up. The app uses one SQLite file and has no automatic
+backup; that is fine for a demo, but a real launch needs backups or a database service.
+
+**Local reproducibility:** Local runs and Codespaces in [How to run](#how-to-run) still
+work unchanged. Deployment is optional.
 
 ## Project overview
 
@@ -531,11 +575,11 @@ Run the rows in order on a fresh database; afterwards, as Mohamed, GET /api/subs
 Run all tests with `cd backend && pytest`.
 
 **Limitations:** Demo passwords are in `backend/seed.json`; they are fictional and
-must be removed before deployment. A token in `sessionStorage` could be stolen by an
+must be removed before real public use. A token in `sessionStorage` could be stolen by an
 injected script; rendering API text with `textContent` and `escapeHtml` reduces this
 risk. The login limit is in memory and resets on restart; someone can lock a username
 for one minute. There is no sign-up limit, email verification or password reset. The
-local run uses HTTP; deployment needs HTTPS. Expired tokens are not cleaned up.
+local run uses HTTP; the Railway deployment uses HTTPS. Expired tokens are not cleaned up.
 `GET /subscriptions` and `GET /notifications` still record due autopay payments, a
 state change during a read kept as a mock for a nightly job. Account deletion is
 permanent (Swiss/EU right to erasure); there is no undo.
@@ -583,6 +627,7 @@ Search this README for TODO <your name>.
 | Shared household user needed? | Deferred: the current workflow has one user and no household requirement | Revisit only if the group expands the scope (Elpidio) |
 | How do we store data? | Decided: relational SQL (SQLite) with SQLModel ORM | Done (Hoi) |
 | Frontend technology | Decided: static HTML + JavaScript calling the API (browser + API approach, lecture 07) | Done (team) |
+| Deploy the app? | Decided: Railway free plan, one service with a volume for SQLite; local run stays the reference | Done (Mohamed, Hoi) |
 
 ### Milestone progress
 
@@ -590,7 +635,7 @@ Search this README for TODO <your name>.
 |---|---|---|
 | 1 – Design draft | Analysis, workflow, sketches, example JSON and proposed operations | Draft done, open questions listed above |
 | 2 – Contract and available implementation | OpenAPI contract, subscriptions, payments, settings, notifications, history, search and sort endpoints; pytest passes | Implemented and tested |
-| 3 – Integration | Dashboard, add-subscription workflow, authentication and account security connected to the API; trace, checks and screenshots in section 3 | Implemented; `115` backend tests pass |
+| 3 – Integration | Dashboard, add-subscription workflow, authentication and account security connected to the API; deployed on Railway; trace, checks and screenshots in section 3 | Implemented; `115` backend tests pass |
 
 ## 5. References and acknowledgements
 
