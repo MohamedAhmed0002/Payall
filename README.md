@@ -8,7 +8,7 @@ routes require a bearer token.
 
 **Live demo:** [https://payall-production-e81ed086.up.railway.app/login](https://payall-production-e81ed086.up.railway.app/login) (sign in with a demo account below; see [Deployment](#deployment)).
 
-**Presentation recording:** **[TODO Team]** add the link after recording (max. 20 minutes).
+**Presentation recording:** [Watch presentation video (OneDrive)](https://fhnw365-my.sharepoint.com/:v:/r/personal/hoiying_wong_students_fhnw_ch/Documents/Payall_recording.mp4?d=waa4d7fed10cc4ef189c3591160ee06fd&csf=1&web=1&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&e=obgk92)
 
 ## How to run
 Requirements: Python 3.10+. Install once in a virtual environment:
